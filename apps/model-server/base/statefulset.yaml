@@ -1,10 +1,8 @@
-# HA model server: 2 replicas, one per worker node, each with its OWN volume.
+# Model server, LEAN mode (2026-12-10): 1 replica, minimal resources, because the Mac is
+# short on memory. HA version (2 replicas, anti-affinity, PDB): git commit 33233b9.
 #
-# Why a StatefulSet and not a Deployment?
-#   kind's storage (local-path) lives on one node's disk. A single shared PVC would tie
-#   every replica to that one node, so losing it would take everything down.
-#   volumeClaimTemplates gives each replica its own PVC on the node it runs on,
-#   so losing a node only loses the replica (and model copy) on that node.
+# Still a StatefulSet so the model download lives in a PVC (volumeClaimTemplates) and
+# survives restarts; going back to HA is just replicas: 2 + the anti-affinity/PDB again.
 apiVersion: apps/v1
 kind: StatefulSet
 metadata:
@@ -12,8 +10,10 @@ metadata:
   labels: { app.kubernetes.io/name: model-server }
 spec:
   serviceName: model-server-headless   # required by StatefulSets; gives pods stable DNS names
-  replicas: 2
-  podManagementPolicy: Parallel        # start both replicas at once, not one after another
+  replicas: 1
+  podManagementPolicy: Parallel
+  # Delete a replica's PVC when scaling down (no orphaned model copies); keep it on delete.
+  persistentVolumeClaimRetentionPolicy: { whenScaled: Delete, whenDeleted: Retain }
   selector:
     matchLabels: { app.kubernetes.io/name: model-server }
   template:
@@ -23,15 +23,6 @@ spec:
       # Planned shutdowns (drain, rollout): preStop keeps the pod serving for 15s while the
       # gateway's health checks and the Service stop sending it new requests. Then SIGTERM.
       terminationGracePeriodSeconds: 60
-      affinity:
-        podAntiAffinity:
-          # HARD rule: never put two replicas on the same node; otherwise one node failure
-          # could take both. Safe for StatefulSets: they replace pods one at a time and never
-          # need a third node for an extra pod mid-rollout (a Deployment would, and get stuck).
-          requiredDuringSchedulingIgnoredDuringExecution:
-            - labelSelector:
-                matchLabels: { app.kubernetes.io/name: model-server }
-              topologyKey: kubernetes.io/hostname
       initContainers:
         # Downloads the model once into this replica's PVC; skipped if already there.
         - name: fetch-model
@@ -64,12 +55,12 @@ spec:
             - --port
             - "8080"
             - --metrics              # exposes /metrics for Prometheus
-            - --parallel             # concurrent request slots per replica
-            - "4"
+            - --parallel             # concurrent request slots
+            - "2"
             - --ctx-size             # split across slots: 2048 tokens each
-            - "8192"
+            - "4096"
             - --threads
-            - "4"
+            - "2"
           ports: [{ name: http, containerPort: 8080 }]
           lifecycle:
             preStop:
@@ -80,20 +71,19 @@ spec:
             httpGet: { path: /health, port: http }
             periodSeconds: 10
             failureThreshold: 30      # up to 5 min to load
-          readinessProbe:             # not ready = removed from the Service, traffic goes to the other replica
+          readinessProbe:             # not ready = removed from the Service
             httpGet: { path: /health, port: http }
             periodSeconds: 5
           livenessProbe:
             httpGet: { path: /health, port: http }
             periodSeconds: 20
             failureThreshold: 3
-          # Sized from real needs: ~1.1 GB model + ~0.25 GB KV cache for 8k context.
-          # Kept modest because all kind nodes share ONE Docker VM's memory.
+          # Minimal: ~1.1 GB model + ~0.12 GB KV cache (4k context) + compute buffers.
           resources:
-            requests: { cpu: "1", memory: 2Gi }
-            limits:   { cpu: "4", memory: 3Gi }
+            requests: { cpu: 250m, memory: 1536Mi }
+            limits:   { cpu: "2", memory: 2Gi }
           volumeMounts: [{ name: models, mountPath: /models }]
-  volumeClaimTemplates:          # one PVC per replica: models-model-server-0, models-model-server-1
+  volumeClaimTemplates:          # PVC models-model-server-0
     - metadata:
         name: models
       spec:

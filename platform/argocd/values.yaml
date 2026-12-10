@@ -3,26 +3,37 @@
 # in this repo is deployed BY Argo CD from git.
 # Chart version is pinned in the Makefile (ARGOCD_CHART_VERSION).
 #
-# HA on 2 worker nodes:
-#   server, repo-server, applicationset-controller: 2 replicas + PodDisruptionBudget.
-#   application-controller: 1 replica (more replicas = sharding across clusters, not failover;
-#     if it's down, apps keep running, only syncing pauses until it's rescheduled).
-#   redis: single. It's only a cache Argo CD can rebuild. redis-ha needs 3 nodes for quorum,
-#     and with only 2 workers, losing the node holding 2 of the 3 Redis pods would break quorum.
-#   dex, notifications: single (not on the sync path).
+# LEAN mode (2026-12-10): one replica of each component, small requests, no PDBs,
+# dex (SSO) and notifications turned off (neither is configured). HA version: commit 33233b9.
+# Requests/limits sit above measured usage (~20-50 MiB per pod; the controller grows with
+# the number of apps it manages, so it gets the most room).
 
 global:
   # Default since chart 10.0.0: Argo CD ships NetworkPolicies for its own pods.
   networkPolicy:
     create: true
-  # Prefer one replica per node. Soft, so rollouts (which briefly need a 3rd pod) don't stall.
   affinity:
-    podAntiAffinity: soft
-  # Evict pods from an unreachable node after 30s instead of the default 300s,
-  # so single-replica components (controller, redis) come back on the other node sooner.
+    podAntiAffinity: none
+  # Evict pods from an unreachable node after 30s instead of the default 300s.
   tolerations:
     - { key: node.kubernetes.io/unreachable, operator: Exists, effect: NoExecute, tolerationSeconds: 30 }
     - { key: node.kubernetes.io/not-ready,   operator: Exists, effect: NoExecute, tolerationSeconds: 30 }
+
+dex:
+  enabled: false            # no SSO configured; log in with the admin account
+notifications:
+  enabled: false            # no notification triggers configured
+
+controller:
+  replicas: 1
+  resources:
+    requests: { cpu: 100m, memory: 256Mi }
+    limits:   { memory: 1Gi }
+
+redis:
+  resources:
+    requests: { cpu: 10m, memory: 32Mi }
+    limits:   { memory: 128Mi }
 
 configs:
   cm:
@@ -37,8 +48,10 @@ configs:
     server.insecure: true
 
 server:
-  replicas: 2
-  pdb: { enabled: true, minAvailable: 1 }
+  replicas: 1
+  resources:
+    requests: { cpu: 20m, memory: 64Mi }
+    limits:   { memory: 256Mi }
   # argocd.localtest.me through the lab gateway (platform/gateway/). Needs the Gateway API
   # CRDs, so apply this only after the envoy-gateway app is Healthy.
   httproute:
@@ -47,7 +60,7 @@ server:
       - { name: lab, namespace: envoy-gateway-system }
     hostnames: [argocd.localtest.me]
 
-# Failover policy for the Argo CD route (same idea as platform/gateway/route-*.yaml).
+# Timeouts/retries for the Argo CD route (same idea as platform/gateway/route-*.yaml).
 # Lives here because the lab's AppProject can't write into the argocd namespace.
 extraObjects:
   - apiVersion: gateway.envoyproxy.io/v1alpha1
@@ -82,9 +95,13 @@ extraObjects:
           maxEjectionPercent: 50
 
 repoServer:
-  replicas: 2
-  pdb: { enabled: true, minAvailable: 1 }
+  replicas: 1
+  resources:                # spikes while rendering Helm charts
+    requests: { cpu: 20m, memory: 96Mi }
+    limits:   { memory: 512Mi }
 
 applicationSet:
-  replicas: 2
-  pdb: { enabled: true, minAvailable: 1 }
+  replicas: 1
+  resources:
+    requests: { cpu: 10m, memory: 48Mi }
+    limits:   { memory: 192Mi }

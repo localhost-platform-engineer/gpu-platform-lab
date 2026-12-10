@@ -9,33 +9,24 @@ spec:
     type: Kubernetes
     kubernetes:
       envoyDeployment:
-        replicas: 2
-        # Replace ONE proxy at a time and never create an extra one first (maxSurge 0).
-        # That lets us use a HARD one-per-node rule without rollouts getting stuck on 2 nodes,
-        # and means after a node outage the replacement waits for a node of its own
-        # instead of doubling up on the survivor (which would make the NEXT failure fatal).
+        # LEAN mode (2026-12-10): one proxy. HA version (2, one per node, PDB): commit 33233b9.
+        replicas: 1
+        # With one proxy, start the new one BEFORE stopping the old (maxSurge 1), so rollouts
+        # still don't drop traffic.
         strategy:
           type: RollingUpdate
-          rollingUpdate: { maxSurge: 0, maxUnavailable: 1 }
-        pod:
-          affinity:
-            podAntiAffinity:
-              requiredDuringSchedulingIgnoredDuringExecution:
-                - topologyKey: kubernetes.io/hostname
-                  labelSelector:
-                    matchLabels: { gateway.envoyproxy.io/owning-gateway-name: lab }
+          rollingUpdate: { maxSurge: 1, maxUnavailable: 0 }
         container:
-          resources:
-            requests: { cpu: 100m, memory: 128Mi }
-            limits:   { memory: 512Mi }
-      envoyPDB:
-        minAvailable: 1
+          resources:                # measured ~25 MiB
+            requests: { cpu: 20m, memory: 48Mi }
+            limits:   { memory: 256Mi }
       envoyService:
         # NodePort: the edge load balancer (edge/haproxy.cfg, a plain container on your Mac)
         # reaches the proxies on every node at fixed ports. No cloud LB controller needed.
         type: NodePort
         # Local: a node only accepts gateway traffic if a proxy pod runs ON that node,
-        # so HAProxy's per-node health check tells it exactly which nodes can serve.
+        # so HAProxy's per-node health check tells it exactly which node can serve (with one
+        # proxy, the stats page shows one node UP and the other DOWN: that's expected).
         externalTrafficPolicy: Local
         # Pin the node ports so the HAProxy config can be static and live in git:
         #   30080 -> proxy HTTP listener (Gateway port 80)

@@ -26,21 +26,16 @@ spec:
               # (the native llama-server on the Mac). Read at startup only, so after
               # changing it: kubectl -n envoy-gateway-system rollout restart deploy/envoy-gateway
               enableBackend: true
+        # LEAN mode (2026-12-10): one controller. HA version (2 + PDB): commit 33233b9.
+        # If it's down, the proxy keeps serving with its last config; only changes wait.
         deployment:
-          # Controller HA: 2 replicas with leader election. If both die, existing proxies
-          # keep serving with their last config; only config changes wait.
-          replicas: 2
-          pod:
-            affinity:
-              podAntiAffinity:
-                preferredDuringSchedulingIgnoredDuringExecution:
-                  - weight: 100
-                    podAffinityTerm:
-                      topologyKey: kubernetes.io/hostname
-                      labelSelector:
-                        matchLabels: { control-plane: envoy-gateway }
+          replicas: 1
+          envoyGateway:
+            resources:              # measured ~50 MiB
+              requests: { cpu: 20m, memory: 64Mi }
+              limits:   { memory: 384Mi }
         podDisruptionBudget:
-          minAvailable: 1
+          minAvailable: 0
   destination:
     server: https://kubernetes.default.svc
     namespace: envoy-gateway-system
