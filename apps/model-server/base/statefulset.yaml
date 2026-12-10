@@ -51,14 +51,22 @@ spec:
       containers:
         - name: llama
           image: ghcr.io/ggml-org/llama.cpp:server-v1.1.1   # latest release, has arm64
+          # llama.cpp's parser does NOT accept --flag=value: flag and value must be
+          # separate list items, or it fails with "invalid argument".
           args:
-            - --model=/models/qwen2.5-1.5b-instruct-q4_k_m.gguf
-            - --host=0.0.0.0
-            - --port=8080
+            - --model
+            - /models/qwen2.5-1.5b-instruct-q4_k_m.gguf
+            - --host
+            - 0.0.0.0
+            - --port
+            - "8080"
             - --metrics              # exposes /metrics for Prometheus
-            - --parallel=4           # concurrent request slots per replica
-            - --ctx-size=8192        # split across slots: 2048 tokens each
-            - --threads=4
+            - --parallel             # concurrent request slots per replica
+            - "4"
+            - --ctx-size             # split across slots: 2048 tokens each
+            - "8192"
+            - --threads
+            - "4"
           ports: [{ name: http, containerPort: 8080 }]
           # /health returns 503 while the model loads. The startup probe holds off the
           # other two probes, so liveness can't kill the pod mid-load.
