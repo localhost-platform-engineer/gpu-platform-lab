@@ -1,0 +1,13 @@
+# Headless Service (clusterIP: None) that the StatefulSet requires for per-pod DNS:
+#   model-server-0.model-server-headless.inference.svc
+# Deliberately a DIFFERENT name label from the main Service, so the ServiceMonitor
+# (step 5) matches only the main Service and doesn't scrape every pod twice.
+apiVersion: v1
+kind: Service
+metadata:
+  name: model-server-headless
+  labels: { app.kubernetes.io/name: model-server-headless }
+spec:
+  clusterIP: None
+  selector: { app.kubernetes.io/name: model-server }
+  ports: [{ name: http, port: 8080, targetPort: http }]

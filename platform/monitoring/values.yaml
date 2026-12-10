@@ -1,23 +1,91 @@
 # kube-prometheus-stack values (chart version pinned in argocd/apps/20-monitoring.yaml)
+#
+# HA approach (2 worker nodes):
+#   Prometheus, Alertmanager, Grafana: 2 replicas, one per node, + PodDisruptionBudget.
+#   Operator, kube-state-metrics: 1 replica each (see comments), but rescheduled fast.
+#
+# "Fast reschedule" tolerations: by default Kubernetes waits 300s after a node goes
+# unreachable before evicting its pods. 30s gets single-replica pods back sooner.
+# (Only useful for pods WITHOUT node-local storage; those can move to another node.)
 
 grafana:
   adminPassword: admin        # local-only cluster; never reuse a real password
+  replicas: 2
+  podDisruptionBudget:
+    minAvailable: 1
+  # Spread across nodes. "ScheduleAnyway" (soft) because a Deployment rollout briefly needs
+  # a 3rd pod; a hard rule with only 2 nodes would leave that pod Pending and stall the rollout.
+  topologySpreadConstraints:
+    - maxSkew: 1
+      topologyKey: kubernetes.io/hostname
+      whenUnsatisfiable: ScheduleAnyway
+      labelSelector:
+        matchLabels: { app.kubernetes.io/name: grafana }
+  tolerations:
+    - { key: node.kubernetes.io/unreachable, operator: Exists, effect: NoExecute, tolerationSeconds: 30 }
+    - { key: node.kubernetes.io/not-ready,   operator: Exists, effect: NoExecute, tolerationSeconds: 30 }
+  # Lab caveat: each Grafana replica has its own SQLite DB. Dashboards are provisioned from
+  # code so both match, but logins/edits are per replica. Production HA uses a shared Postgres.
   sidecar:
     dashboards:
       enabled: true
       searchNamespace: ALL    # step 8: load dashboard ConfigMaps from any namespace
 
 prometheus:
+  podDisruptionBudget:
+    enabled: true
+    minAvailable: 1
   prometheusSpec:
+    # Two identical Prometheus servers, each scraping everything independently.
+    # If one node dies, the other still has (nearly) all the data. Alerts from both
+    # go to Alertmanager, which de-duplicates them.
+    replicas: 2
+    podAntiAffinity: hard     # StatefulSet: safe to make hard (replaces pods one at a time)
+    podAntiAffinityTopologyKey: kubernetes.io/hostname
     # Pick up ServiceMonitors / PodMonitors / rules from ANY namespace,
     # not only ones carrying this Helm release's label (step 5 relies on this).
     serviceMonitorSelectorNilUsesHelmValues: false
     podMonitorSelectorNilUsesHelmValues: false
     ruleSelectorNilUsesHelmValues: false
     retention: 7d
+    retentionSize: 8GB        # stay under the 10Gi volume
     resources:
       requests: { cpu: 200m, memory: 512Mi }
       limits:   { memory: 2Gi }
+    # Persistent storage, one PVC per replica (node-local), so restarts keep history.
+    storageSpec:
+      volumeClaimTemplate:
+        spec:
+          accessModes: [ReadWriteOnce]
+          resources:
+            requests:
+              storage: 10Gi
+
+alertmanager:
+  podDisruptionBudget:
+    enabled: true
+    minAvailable: 1
+  alertmanagerSpec:
+    # Replicas form a cluster (gossip) so an alert is sent once, not once per replica.
+    replicas: 2
+    podAntiAffinity: hard
+    podAntiAffinityTopologyKey: kubernetes.io/hostname
+    resources:
+      requests: { cpu: 20m, memory: 64Mi }
+      limits:   { memory: 256Mi }
+
+# The operator only reconciles config. If it's down, Prometheus/Alertmanager keep running;
+# only changes wait. One replica (no PDB: a PDB of minAvailable 1 on a single pod blocks drains).
+prometheusOperator:
+  tolerations:
+    - { key: node.kubernetes.io/unreachable, operator: Exists, effect: NoExecute, tolerationSeconds: 30 }
+    - { key: node.kubernetes.io/not-ready,   operator: Exists, effect: NoExecute, tolerationSeconds: 30 }
+
+# kube-state-metrics: 2 replicas would export every metric twice. Keep 1, reschedule fast.
+kube-state-metrics:
+  tolerations:
+    - { key: node.kubernetes.io/unreachable, operator: Exists, effect: NoExecute, tolerationSeconds: 30 }
+    - { key: node.kubernetes.io/not-ready,   operator: Exists, effect: NoExecute, tolerationSeconds: 30 }
 
 # kind doesn't expose these control-plane components; scraping them only creates false alerts.
 kubeEtcd:              { enabled: false }

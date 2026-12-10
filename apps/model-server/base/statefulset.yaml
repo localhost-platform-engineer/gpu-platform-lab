@@ -1,19 +1,36 @@
+# HA model server: 2 replicas, one per worker node, each with its OWN volume.
+#
+# Why a StatefulSet and not a Deployment?
+#   kind's storage (local-path) lives on one node's disk. A single shared PVC would tie
+#   every replica to that one node, so losing it would take everything down.
+#   volumeClaimTemplates gives each replica its own PVC on the node it runs on,
+#   so losing a node only loses the replica (and model copy) on that node.
 apiVersion: apps/v1
-kind: Deployment
+kind: StatefulSet
 metadata:
   name: model-server
   labels: { app.kubernetes.io/name: model-server }
 spec:
-  replicas: 1
-  strategy: { type: Recreate }   # RWO volume can't be mounted by old + new pod at once
+  serviceName: model-server-headless   # required by StatefulSets; gives pods stable DNS names
+  replicas: 2
+  podManagementPolicy: Parallel        # start both replicas at once, not one after another
   selector:
     matchLabels: { app.kubernetes.io/name: model-server }
   template:
     metadata:
       labels: { app.kubernetes.io/name: model-server }
     spec:
+      affinity:
+        podAntiAffinity:
+          # HARD rule: never put two replicas on the same node; otherwise one node failure
+          # could take both. Safe for StatefulSets: they replace pods one at a time and never
+          # need a third node for an extra pod mid-rollout (a Deployment would, and get stuck).
+          requiredDuringSchedulingIgnoredDuringExecution:
+            - labelSelector:
+                matchLabels: { app.kubernetes.io/name: model-server }
+              topologyKey: kubernetes.io/hostname
       initContainers:
-        # Downloads the model once into the PVC; skipped if the file is already there.
+        # Downloads the model once into this replica's PVC; skipped if already there.
         - name: fetch-model
           image: curlimages/curl:8.11.1
           env:
@@ -39,7 +56,7 @@ spec:
             - --host=0.0.0.0
             - --port=8080
             - --metrics              # exposes /metrics for Prometheus
-            - --parallel=4           # concurrent request slots
+            - --parallel=4           # concurrent request slots per replica
             - --ctx-size=8192        # split across slots: 2048 tokens each
             - --threads=4
           ports: [{ name: http, containerPort: 8080 }]
@@ -49,17 +66,24 @@ spec:
             httpGet: { path: /health, port: http }
             periodSeconds: 10
             failureThreshold: 30      # up to 5 min to load
-          readinessProbe:
+          readinessProbe:             # not ready = removed from the Service, traffic goes to the other replica
             httpGet: { path: /health, port: http }
             periodSeconds: 5
           livenessProbe:
             httpGet: { path: /health, port: http }
             periodSeconds: 20
             failureThreshold: 3
+          # Sized from real needs: ~1.1 GB model + ~0.25 GB KV cache for 8k context.
+          # Kept modest because all kind nodes share ONE Docker VM's memory.
           resources:
-            requests: { cpu: "2", memory: 3Gi }
-            limits:   { cpu: "4", memory: 4Gi }
+            requests: { cpu: "1", memory: 2Gi }
+            limits:   { cpu: "4", memory: 3Gi }
           volumeMounts: [{ name: models, mountPath: /models }]
-      volumes:
-        - name: models
-          persistentVolumeClaim: { claimName: models }
+  volumeClaimTemplates:          # one PVC per replica: models-model-server-0, models-model-server-1
+    - metadata:
+        name: models
+      spec:
+        accessModes: [ReadWriteOnce]
+        resources:
+          requests:
+            storage: 5Gi

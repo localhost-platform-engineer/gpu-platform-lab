@@ -1,16 +1,42 @@
 # Argo CD Helm values for the local kind cluster.
 # Argo CD is the one thing installed by hand (make argocd-upgrade); everything else
 # in this repo is deployed BY Argo CD from git.
-#
 # Chart version is pinned in the Makefile (ARGOCD_CHART_VERSION).
-# Your cluster currently runs chart defaults, so this file only documents choices.
+#
+# HA on 2 worker nodes:
+#   server, repo-server, applicationset-controller: 2 replicas + PodDisruptionBudget.
+#   application-controller: 1 replica (more replicas = sharding across clusters, not failover;
+#     if it's down, apps keep running, only syncing pauses until it's rescheduled).
+#   redis: single. It's only a cache Argo CD can rebuild. redis-ha needs 3 nodes for quorum,
+#     and with only 2 workers, losing the node holding 2 of the 3 Redis pods would break quorum.
+#   dex, notifications: single (not on the sync path).
 
 global:
   # Default since chart 10.0.0: Argo CD ships NetworkPolicies for its own pods.
   networkPolicy:
     create: true
+  # Prefer one replica per node. Soft, so rollouts (which briefly need a 3rd pod) don't stall.
+  affinity:
+    podAntiAffinity: soft
+  # Evict pods from an unreachable node after 30s instead of the default 300s,
+  # so single-replica components (controller, redis) come back on the other node sooner.
+  tolerations:
+    - { key: node.kubernetes.io/unreachable, operator: Exists, effect: NoExecute, tolerationSeconds: 30 }
+    - { key: node.kubernetes.io/not-ready,   operator: Exists, effect: NoExecute, tolerationSeconds: 30 }
 
 configs:
   params:
     # Skip TLS on argocd-server: we only reach it via kubectl port-forward on localhost.
     server.insecure: true
+
+server:
+  replicas: 2
+  pdb: { enabled: true, minAvailable: 1 }
+
+repoServer:
+  replicas: 2
+  pdb: { enabled: true, minAvailable: 1 }
+
+applicationSet:
+  replicas: 2
+  pdb: { enabled: true, minAvailable: 1 }

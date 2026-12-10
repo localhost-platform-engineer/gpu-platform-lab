@@ -6,7 +6,9 @@ ARGOCD_CHART_VERSION ?= 10.20.6
 KPS_RELEASE          ?= kps
 K                    := kubectl --context $(KUBE_CONTEXT)
 
-.PHONY: help check argocd-diff argocd-upgrade argocd-password argocd-ui bootstrap status grafana prometheus model-test
+NODE                 ?= kind-worker2
+
+.PHONY: help check argocd-diff argocd-upgrade argocd-password argocd-ui bootstrap status grafana prometheus model-test where ha-probe node-down node-up
 
 help: ## List targets
 	@grep -E '^[a-z-]+:.*##' $(MAKEFILE_LIST) | awk -F':.*## ' '{printf "  %-16s %s\n", $$1, $$2}'
@@ -52,3 +54,20 @@ model-test: ## Port-forward the model server and send one chat request
 	  -d '{"messages":[{"role":"user","content":"Say hi in five words"}],"max_tokens":20}'; echo; \
 	curl -s localhost:8080/metrics | grep '^llamacpp' | head -5; \
 	kill $$PF
+
+# ---- HA testing -----------------------------------------------------------------------
+
+where: ## Which node each lab / Argo CD pod runs on (check replicas are spread)
+	@for ns in inference monitoring argocd; do echo "== $$ns"; \
+	  $(K) -n $$ns get pods -o custom-columns='POD:.metadata.name,NODE:.spec.nodeName,READY:.status.containerStatuses[*].ready,STATUS:.status.phase' --no-headers; done
+
+ha-probe: ## From INSIDE the cluster, hit the model Service every second (Ctrl-C to stop). Runs on a node other than NODE
+	$(K) -n inference run ha-probe --rm -it --restart=Never --image=curlimages/curl:8.11.1 \
+	  --overrides='{"spec":{"affinity":{"nodeAffinity":{"requiredDuringSchedulingIgnoredDuringExecution":{"nodeSelectorTerms":[{"matchExpressions":[{"key":"kubernetes.io/hostname","operator":"NotIn","values":["$(NODE)","kind-control-plane"]}]}]}}}}}' -- \
+	  sh -c 'while true; do printf "%s " "$$(date +%T)"; curl -s -o /dev/null -m 2 -w "%{http_code}\n" http://model-server:8080/health || echo DOWN; sleep 1; done'
+
+node-down: ## Simulate a node crash: stop the node's container (NODE=kind-worker2)
+	docker stop $(NODE)
+
+node-up: ## Bring the node back (NODE=kind-worker2)
+	docker start $(NODE)
