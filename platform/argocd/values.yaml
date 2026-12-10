@@ -1,0 +1,16 @@
+# Argo CD Helm values for the local kind cluster.
+# Argo CD is the one thing installed by hand (make argocd-upgrade); everything else
+# in this repo is deployed BY Argo CD from git.
+#
+# Chart version is pinned in the Makefile (ARGOCD_CHART_VERSION).
+# Your cluster currently runs chart defaults, so this file only documents choices.
+
+global:
+  # Default since chart 10.0.0: Argo CD ships NetworkPolicies for its own pods.
+  networkPolicy:
+    create: true
+
+configs:
+  params:
+    # Skip TLS on argocd-server: we only reach it via kubectl port-forward on localhost.
+    server.insecure: true

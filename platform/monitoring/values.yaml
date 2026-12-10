@@ -1,0 +1,26 @@
+# kube-prometheus-stack values (chart version pinned in argocd/apps/20-monitoring.yaml)
+
+grafana:
+  adminPassword: admin        # local-only cluster; never reuse a real password
+  sidecar:
+    dashboards:
+      enabled: true
+      searchNamespace: ALL    # step 8: load dashboard ConfigMaps from any namespace
+
+prometheus:
+  prometheusSpec:
+    # Pick up ServiceMonitors / PodMonitors / rules from ANY namespace,
+    # not only ones carrying this Helm release's label (step 5 relies on this).
+    serviceMonitorSelectorNilUsesHelmValues: false
+    podMonitorSelectorNilUsesHelmValues: false
+    ruleSelectorNilUsesHelmValues: false
+    retention: 7d
+    resources:
+      requests: { cpu: 200m, memory: 512Mi }
+      limits:   { memory: 2Gi }
+
+# kind doesn't expose these control-plane components; scraping them only creates false alerts.
+kubeEtcd:              { enabled: false }
+kubeControllerManager: { enabled: false }
+kubeScheduler:         { enabled: false }
+kubeProxy:             { enabled: false }

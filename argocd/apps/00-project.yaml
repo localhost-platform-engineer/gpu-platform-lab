@@ -1,0 +1,28 @@
+# An AppProject is a fence: it limits which repos and namespaces this lab's apps may touch,
+# so a mistake here can't affect your other workloads (crossplane, backstage, ...).
+apiVersion: argoproj.io/v1alpha1
+kind: AppProject
+metadata:
+  name: gpu-platform-lab
+  namespace: argocd
+  annotations:
+    argocd.argoproj.io/sync-wave: "-10"   # must exist before the apps that use it
+spec:
+  description: Inference benchmarking lab
+  sourceRepos:
+    - https://github.com/localhost-platform-engineer/gpu-platform-lab.git
+    - https://prometheus-community.github.io/helm-charts
+  destinations:
+    - { server: https://kubernetes.default.svc, namespace: inference }
+    - { server: https://kubernetes.default.svc, namespace: loadtest }
+    - { server: https://kubernetes.default.svc, namespace: monitoring }
+    # kube-prometheus-stack also installs a few objects into kube-system
+    - { server: https://kubernetes.default.svc, namespace: kube-system }
+  # Cluster-scoped objects we need: namespaces, CRDs, RBAC, admission webhooks.
+  clusterResourceWhitelist:
+    - { group: "", kind: Namespace }
+    - { group: apiextensions.k8s.io, kind: CustomResourceDefinition }
+    - { group: rbac.authorization.k8s.io, kind: ClusterRole }
+    - { group: rbac.authorization.k8s.io, kind: ClusterRoleBinding }
+    - { group: admissionregistration.k8s.io, kind: MutatingWebhookConfiguration }
+    - { group: admissionregistration.k8s.io, kind: ValidatingWebhookConfiguration }

@@ -1,0 +1,10 @@
+# The one stable address the load test, gateway and Prometheus talk to.
+# The port is NAMED "http" because the ServiceMonitor (step 5) refers to it by name.
+apiVersion: v1
+kind: Service
+metadata:
+  name: model-server
+  labels: { app.kubernetes.io/name: model-server }
+spec:
+  selector: { app.kubernetes.io/name: model-server }
+  ports: [{ name: http, port: 8080, targetPort: http }]

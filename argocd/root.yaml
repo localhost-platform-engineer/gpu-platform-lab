@@ -1,0 +1,23 @@
+# The root "app of apps". This is the ONLY manifest you apply by hand:
+#   kubectl apply -f argocd/root.yaml
+# It tells Argo CD to watch argocd/apps/ in git and create every Application it finds there.
+apiVersion: argoproj.io/v1alpha1
+kind: Application
+metadata:
+  name: gpu-platform-lab
+  namespace: argocd
+  finalizers:
+    - resources-finalizer.argocd.argoproj.io   # deleting root deletes its children
+spec:
+  project: default
+  source:
+    repoURL: https://github.com/localhost-platform-engineer/gpu-platform-lab.git
+    targetRevision: main
+    path: argocd/apps
+  destination:
+    server: https://kubernetes.default.svc
+    namespace: argocd
+  syncPolicy:
+    automated:
+      prune: true      # remove things deleted from git
+      selfHeal: true   # undo manual kubectl edits

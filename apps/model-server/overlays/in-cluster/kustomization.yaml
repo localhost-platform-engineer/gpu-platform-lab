@@ -1,0 +1,7 @@
+# In-cluster backend: llama.cpp on CPU inside kind. Uses the base as-is for now.
+# Step 4 adds overlays/native (a Service pointing at llama-server on the Mac's GPU).
+apiVersion: kustomize.config.k8s.io/v1beta1
+kind: Kustomization
+namespace: inference
+resources:
+  - ../../base
