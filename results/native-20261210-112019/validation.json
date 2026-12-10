@@ -1,0 +1,86 @@
+{
+  "global": {
+    "warnings": [],
+    "errors": []
+  },
+  "reports": {
+    "summary_lifecycle_metrics.json": {
+      "warnings": [
+        {
+          "check": "summary.distributions",
+          "severity": "warning",
+          "message": "load_summary.schedule_delay: negative minimum -9.192776133204461e-05",
+          "report": "summary_lifecycle_metrics.json"
+        },
+        {
+          "check": "summary.token_mismatches",
+          "severity": "warning",
+          "message": "5 request(s) where the client-side token count disagrees with the server-reported output count (completion_tokens / output_tokens)",
+          "report": "summary_lifecycle_metrics.json"
+        }
+      ],
+      "errors": []
+    },
+    "stage_0_lifecycle_metrics.json": {
+      "warnings": [],
+      "errors": []
+    },
+    "stage_1_lifecycle_metrics.json": {
+      "warnings": [
+        {
+          "check": "per_stage.token_mismatches",
+          "severity": "warning",
+          "message": "1 request(s) where the client-side token count disagrees with the server-reported output count (completion_tokens / output_tokens)",
+          "report": "stage_1_lifecycle_metrics.json"
+        }
+      ],
+      "errors": []
+    },
+    "stage_2_lifecycle_metrics.json": {
+      "warnings": [
+        {
+          "check": "per_stage.distributions",
+          "severity": "warning",
+          "message": "load_summary.schedule_delay: negative minimum -9.192776133204461e-05",
+          "report": "stage_2_lifecycle_metrics.json"
+        }
+      ],
+      "errors": []
+    },
+    "stage_3_lifecycle_metrics.json": {
+      "warnings": [],
+      "errors": []
+    },
+    "stage_4_lifecycle_metrics.json": {
+      "warnings": [
+        {
+          "check": "per_stage.token_mismatches",
+          "severity": "warning",
+          "message": "4 request(s) where the client-side token count disagrees with the server-reported output count (completion_tokens / output_tokens)",
+          "report": "stage_4_lifecycle_metrics.json"
+        }
+      ],
+      "errors": []
+    },
+    "inference-perf.partial.stage_0.yaml": {
+      "warnings": [],
+      "errors": []
+    },
+    "inference-perf.partial.stage_1.yaml": {
+      "warnings": [],
+      "errors": []
+    },
+    "inference-perf.partial.stage_2.yaml": {
+      "warnings": [],
+      "errors": []
+    },
+    "inference-perf.partial.stage_3.yaml": {
+      "warnings": [],
+      "errors": []
+    },
+    "inference-perf.partial.stage_4.yaml": {
+      "warnings": [],
+      "errors": []
+    }
+  }
+}

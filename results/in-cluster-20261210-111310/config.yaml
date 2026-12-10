@@ -1,0 +1,130 @@
+api:
+  type: chat
+  streaming: true
+  headers: null
+  slo_unit: null
+  slo_tpot_header: null
+  slo_ttft_header: null
+  slo_request_latency_header: null
+  response_format: null
+  embeddings: null
+  rerank: null
+  session_id_header_key: null
+  clean_tool_schemas: false
+  return_token_ids: false
+  session_token_header_key: null
+data:
+  type: random
+  path: null
+  load_timeout: 300.0
+  corpus_file_path: null
+  input_distribution:
+    min: 256
+    max: 256
+    mean: 256.0
+    std_dev: 0.0
+    total_count: 200
+    type: normal
+    variance: null
+    skew: 0.0
+  output_distribution:
+    min: 128
+    max: 128
+    mean: 128.0
+    std_dev: 0.0
+    total_count: 200
+    type: normal
+    variance: null
+    skew: 0.0
+  shared_prefix: null
+  multimodal: null
+  trace: null
+  otel_trace_replay: null
+  weka_trace_replay: null
+  tracelab_trace_replay: null
+  conversation_replay: null
+  visionarena: null
+  synthetic_agentic: null
+  use_chat_template: false
+load:
+  type: concurrent
+  interval: 1.0
+  stages:
+  - num_requests: 8
+    concurrency_level: 1
+    rate: 8.0
+    duration: 1
+  - num_requests: 16
+    concurrency_level: 2
+    rate: 16.0
+    duration: 1
+  - num_requests: 32
+    concurrency_level: 4
+    rate: 32.0
+    duration: 1
+  sweep: null
+  num_workers: 2
+  worker_max_concurrency: 0
+  worker_max_tcp_connections: 2500
+  trace: null
+  circuit_breakers: []
+  request_timeout: 300.0
+  request_retries: 0
+  request_retry_backoff_sec: 0.5
+  stage_teardown_grace_seconds: 120.0
+  lora_traffic_split: null
+  base_seed: 12345
+metrics: null
+report:
+  request_lifecycle:
+    summary: true
+    per_stage: true
+    per_request: false
+    per_request_fields:
+      request: true
+      response: true
+      info: true
+      response_chunks: true
+      computed_metrics: false
+    per_adapter: true
+    per_adapter_stage: false
+    percentiles:
+    - 50.0
+    - 90.0
+    - 95.0
+    - 99.0
+    use_server_output_tokens: false
+    max_error_messages: 100
+  prometheus:
+    summary: false
+    per_stage: false
+  session_lifecycle:
+    summary: true
+    per_stage: true
+    per_session: false
+  goodput: null
+storage:
+  local_storage:
+    path: /data/reports/in-cluster-20261210-111310
+    report_file_prefix: null
+  google_cloud_storage: null
+  simple_storage_service: null
+server:
+  type: vllm
+  model_name: qwen2.5-1.5b-instruct
+  base_url: http://model-server.inference.svc:8080
+  ignore_eos: true
+  api_key: null
+  cert_path: null
+  key_path: null
+  wait_for: ready
+tokenizer:
+  pretrained_model_name_or_path: Qwen/Qwen2.5-1.5B-Instruct
+  trust_remote_code: null
+  token: null
+  load_timeout: 300.0
+circuit_breakers: null
+observability:
+  metrics:
+    port: 9464
+    linger_seconds: 30.0
