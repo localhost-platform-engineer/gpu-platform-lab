@@ -19,6 +19,13 @@ spec:
     helm:
       releaseName: eg
       valuesObject:
+        config:
+          envoyGateway:
+            extensionApis:
+              # Allows the `Backend` resource: route to an address outside the cluster
+              # (the native llama-server on the Mac). Read at startup only, so after
+              # changing it: kubectl -n envoy-gateway-system rollout restart deploy/envoy-gateway
+              enableBackend: true
         deployment:
           # Controller HA: 2 replicas with leader election. If both die, existing proxies
           # keep serving with their last config; only config changes wait.

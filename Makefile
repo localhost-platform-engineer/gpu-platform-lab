@@ -148,6 +148,6 @@ native-test: ## Chat request to the native backend THROUGH the edge LB + gateway
 
 metrics-check: ## Ask Prometheus which model-server targets it scrapes and whether they're up
 	@$(K) -n monitoring port-forward svc/$(KPS_RELEASE)-kube-prometheus-stack-prometheus 9090:9090 >/dev/null 2>&1 & PF=$$!; sleep 3; \
-	curl -s 'localhost:9090/api/v1/query?query=up%7Bjob%3D~%22model-server.*%22%7D' | \
+	curl -s 'localhost:9090/api/v1/query?query=up%7Bbackend%21%3D%22%22%7D' | \
 	python3 -c 'import sys,json; [print(r["metric"].get("backend"), r["metric"].get("instance"), "UP" if r["value"][1]=="1" else "DOWN") for r in json.load(sys.stdin)["data"]["result"]]'; \
 	kill $$PF

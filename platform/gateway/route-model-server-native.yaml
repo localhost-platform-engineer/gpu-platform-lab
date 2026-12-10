@@ -1,5 +1,22 @@
-# model-gpu.localtest.me -> llama-server on the Mac GPU (single process, so no failover:
-# retries only cover a dropped connection, not a stopped server).
+# model-gpu.localtest.me -> llama-server on the Mac GPU (Metal).
+#
+# The target is OUTSIDE the cluster, so instead of a Service we use Envoy Gateway's
+# `Backend` resource: it points Envoy straight at an IP:port. (A selector-less Service +
+# Endpoints would also work in plain Kubernetes, but Argo CD skips Endpoints objects.)
+# 192.168.65.254 = host.docker.internal on Docker Desktop, forwarded to the Mac's localhost.
+#
+# Single process on the Mac, so no failover: retries only cover a dropped connection.
+apiVersion: gateway.envoyproxy.io/v1alpha1
+kind: Backend
+metadata:
+  name: model-server-native
+  namespace: inference
+spec:
+  endpoints:
+    - ip:
+        address: 192.168.65.254
+        port: 8090
+---
 apiVersion: gateway.networking.k8s.io/v1
 kind: HTTPRoute
 metadata:
@@ -11,7 +28,9 @@ spec:
   hostnames: [model-gpu.localtest.me]
   rules:
     - backendRefs:
-        - { name: model-server-native, port: 8090 }
+        - group: gateway.envoyproxy.io
+          kind: Backend
+          name: model-server-native
 ---
 apiVersion: gateway.envoyproxy.io/v1alpha1
 kind: BackendTrafficPolicy

@@ -1,9 +1,7 @@
-# The native (Mac GPU) backend. Not an overlay of ../base: there's no pod to run,
-# only a Service, its hand-written endpoint, and the scrape config.
+# The native (Mac GPU) backend: llama-server runs on the Mac, not in the cluster.
+# Only the scrape config lives here; routing is in platform/gateway/route-model-server-native.yaml.
 apiVersion: kustomize.config.k8s.io/v1beta1
 kind: Kustomization
 namespace: inference
 resources:
-  - service.yaml
-  - endpoints.yaml
-  - servicemonitor.yaml
+  - scrapeconfig.yaml

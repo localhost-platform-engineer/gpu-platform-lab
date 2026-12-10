@@ -45,6 +45,7 @@ prometheus:
     # Pick up ServiceMonitors / PodMonitors / rules from ANY namespace,
     # not only ones carrying this Helm release's label (step 5 relies on this).
     serviceMonitorSelectorNilUsesHelmValues: false
+    scrapeConfigSelectorNilUsesHelmValues: false   # ScrapeConfig = scrape a fixed address (native backend)
     podMonitorSelectorNilUsesHelmValues: false
     ruleSelectorNilUsesHelmValues: false
     retention: 7d

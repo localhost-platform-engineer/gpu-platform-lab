@@ -1,0 +1,20 @@
+# Scrape llama-server on the Mac (the native GPU backend).
+#
+# The native backend has no pods, so a ServiceMonitor doesn't fit: it needs a Service with
+# Endpoints, and Argo CD silently skips Endpoints/EndpointSlice objects (they're in its
+# default resource.exclusions). A ScrapeConfig just names the address directly.
+#
+# 192.168.65.254 = host.docker.internal on Docker Desktop. Docker Desktop forwards it to the
+# Mac's localhost, so llama-server listens on 127.0.0.1 only, never on your network.
+apiVersion: monitoring.coreos.com/v1alpha1
+kind: ScrapeConfig
+metadata:
+  name: model-server-native
+  labels: { app.kubernetes.io/name: model-server-native }
+spec:
+  metricsPath: /metrics
+  scrapeInterval: 10s
+  staticConfigs:
+    - targets: ["192.168.65.254:8090"]
+      labels:
+        backend: native     # same label the in-cluster ServiceMonitor adds
