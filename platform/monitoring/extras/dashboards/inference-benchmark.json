@@ -94,7 +94,7 @@
             "type": "prometheus",
             "uid": "prometheus"
           },
-          "expr": "histogram_quantile(0.50, sum by (backend, concurrency, le) (increase(inference_perf_time_to_first_token_seconds_bucket{run=~\"$run\"}[$__range])))",
+          "expr": "histogram_quantile(0.50, sum by (backend, quant, concurrency, le) (increase(inference_perf_time_to_first_token_seconds_bucket{run=~\"$run\"}[$__range])))",
           "legendFormat": "",
           "refId": "A",
           "range": false,
@@ -106,7 +106,7 @@
             "type": "prometheus",
             "uid": "prometheus"
           },
-          "expr": "histogram_quantile(0.95, sum by (backend, concurrency, le) (increase(inference_perf_time_to_first_token_seconds_bucket{run=~\"$run\"}[$__range])))",
+          "expr": "histogram_quantile(0.95, sum by (backend, quant, concurrency, le) (increase(inference_perf_time_to_first_token_seconds_bucket{run=~\"$run\"}[$__range])))",
           "legendFormat": "",
           "refId": "B",
           "range": false,
@@ -118,7 +118,7 @@
             "type": "prometheus",
             "uid": "prometheus"
           },
-          "expr": "histogram_quantile(0.50, sum by (backend, concurrency, le) (increase(inference_perf_time_per_output_token_seconds_bucket{run=~\"$run\"}[$__range])))",
+          "expr": "histogram_quantile(0.50, sum by (backend, quant, concurrency, le) (increase(inference_perf_time_per_output_token_seconds_bucket{run=~\"$run\"}[$__range])))",
           "legendFormat": "",
           "refId": "C",
           "range": false,
@@ -130,7 +130,7 @@
             "type": "prometheus",
             "uid": "prometheus"
           },
-          "expr": "histogram_quantile(0.95, sum by (backend, concurrency, le) (increase(inference_perf_request_latency_seconds_bucket{run=~\"$run\"}[$__range])))",
+          "expr": "histogram_quantile(0.95, sum by (backend, quant, concurrency, le) (increase(inference_perf_request_latency_seconds_bucket{run=~\"$run\"}[$__range])))",
           "legendFormat": "",
           "refId": "D",
           "range": false,
@@ -142,7 +142,7 @@
             "type": "prometheus",
             "uid": "prometheus"
           },
-          "expr": "sum by (backend, concurrency) (increase(inference_perf_output_tokens_total{run=~\"$run\"}[$__range])) / on (backend, concurrency) group_left max by (backend, concurrency) (last_over_time(inference_perf_stage_end_timestamp_seconds{run=~\"$run\"}[$__range]) - last_over_time(inference_perf_stage_start_timestamp_seconds{run=~\"$run\"}[$__range]))",
+          "expr": "sum by (backend, quant, concurrency) (increase(inference_perf_output_tokens_total{run=~\"$run\"}[$__range])) / on (backend, quant, concurrency) group_left max by (backend, quant, concurrency) (last_over_time(inference_perf_stage_end_timestamp_seconds{run=~\"$run\"}[$__range]) - last_over_time(inference_perf_stage_start_timestamp_seconds{run=~\"$run\"}[$__range]))",
           "legendFormat": "",
           "refId": "E",
           "range": false,
@@ -154,7 +154,7 @@
             "type": "prometheus",
             "uid": "prometheus"
           },
-          "expr": "sum by (backend, concurrency) (increase(inference_perf_requests_total{run=~\"$run\", status=\"failure\"}[$__range]))",
+          "expr": "sum by (backend, quant, concurrency) (increase(inference_perf_requests_total{run=~\"$run\", status=\"failure\"}[$__range]))",
           "legendFormat": "",
           "refId": "F",
           "range": false,
@@ -317,7 +317,7 @@
             "uid": "prometheus"
           },
           "expr": "lab:inference_perf_ttft_seconds:p95_1m{run=~\"$run\"}",
-          "legendFormat": "{{backend}} c={{concurrency}}",
+          "legendFormat": "{{backend}} {{quant}} c={{concurrency}}",
           "refId": "A",
           "range": true,
           "instant": false
@@ -388,7 +388,7 @@
             "uid": "prometheus"
           },
           "expr": "lab:inference_perf_output_tokens:rate1m{run=~\"$run\"}",
-          "legendFormat": "{{backend}} c={{concurrency}}",
+          "legendFormat": "{{backend}} {{quant}} c={{concurrency}}",
           "refId": "A",
           "range": true,
           "instant": false
@@ -444,7 +444,7 @@
             "uid": "prometheus"
           },
           "expr": "lab:inference_perf_tpot_seconds:p50_1m{run=~\"$run\"}",
-          "legendFormat": "{{backend}} c={{concurrency}}",
+          "legendFormat": "{{backend}} {{quant}} c={{concurrency}}",
           "refId": "A",
           "range": true,
           "instant": false

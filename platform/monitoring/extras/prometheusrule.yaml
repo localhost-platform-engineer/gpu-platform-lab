@@ -16,15 +16,15 @@ spec:
     - name: lab-inference.recording
       rules:
         - record: lab:inference_perf_ttft_seconds:p95_1m
-          expr: histogram_quantile(0.95, sum by (backend, run, concurrency, le) (rate(inference_perf_time_to_first_token_seconds_bucket[1m])))
+          expr: histogram_quantile(0.95, sum by (backend, quant, run, concurrency, le) (rate(inference_perf_time_to_first_token_seconds_bucket[1m])))
         - record: lab:inference_perf_ttft_seconds:p50_1m
-          expr: histogram_quantile(0.50, sum by (backend, run, concurrency, le) (rate(inference_perf_time_to_first_token_seconds_bucket[1m])))
+          expr: histogram_quantile(0.50, sum by (backend, quant, run, concurrency, le) (rate(inference_perf_time_to_first_token_seconds_bucket[1m])))
         - record: lab:inference_perf_tpot_seconds:p50_1m
-          expr: histogram_quantile(0.50, sum by (backend, run, concurrency, le) (rate(inference_perf_time_per_output_token_seconds_bucket[1m])))
+          expr: histogram_quantile(0.50, sum by (backend, quant, run, concurrency, le) (rate(inference_perf_time_per_output_token_seconds_bucket[1m])))
         - record: lab:inference_perf_request_latency_seconds:p95_1m
-          expr: histogram_quantile(0.95, sum by (backend, run, concurrency, le) (rate(inference_perf_request_latency_seconds_bucket[1m])))
+          expr: histogram_quantile(0.95, sum by (backend, quant, run, concurrency, le) (rate(inference_perf_request_latency_seconds_bucket[1m])))
         - record: lab:inference_perf_output_tokens:rate1m
-          expr: sum by (backend, run, concurrency) (rate(inference_perf_output_tokens_total[1m]))
+          expr: sum by (backend, quant, run, concurrency) (rate(inference_perf_output_tokens_total[1m]))
         - record: lab:llamacpp_tokens_predicted:rate1m
           expr: sum by (backend) (rate(llamacpp:tokens_predicted_total[1m]))
         - record: lab:llamacpp_prompt_tokens:rate1m
@@ -38,7 +38,7 @@ spec:
           for: 1m
           labels: { severity: warning }
           annotations:
-            summary: "p95 time-to-first-token above 2s on {{ $labels.backend }} at concurrency {{ $labels.concurrency }}"
+            summary: "p95 time-to-first-token above 2s on {{ $labels.backend }} ({{ $labels.quant }}) at concurrency {{ $labels.concurrency }}"
             description: "Run {{ $labels.run }}: p95 TTFT is {{ $value | humanizeDuration }} (SLO: under 2s)."
 
         - alert: InferenceRequestFailures

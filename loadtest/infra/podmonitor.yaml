@@ -2,6 +2,7 @@
 # time-to-first-token / latency histograms per stage). Labels on the series:
 #   backend     = which backend the run targeted (from the pod label)
 #   run         = the Job name, so runs can be told apart
+#   quant       = model quantization the server was running (q4_k_m, q6_k, q8_0)
 #   concurrency = derived from inference-perf's `stage` label (see below)
 apiVersion: monitoring.coreos.com/v1
 kind: PodMonitor
@@ -19,6 +20,8 @@ spec:
           targetLabel: backend
         - sourceLabels: [__meta_kubernetes_pod_label_job_name]
           targetLabel: run
+        - sourceLabels: [__meta_kubernetes_pod_label_quant]
+          targetLabel: quant
       # inference-perf labels series by stage index, not concurrency. Every scenario in
       # loadtest/infra/scenarios doubles concurrency per stage (1, 2, 4, 8, 16, 32), so
       # stage N = concurrency 2^N. Keep that order when editing scenarios, or this lies.

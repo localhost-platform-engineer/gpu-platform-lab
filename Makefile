@@ -165,8 +165,9 @@ bench-image: ## Build inference-perf v0.7.1 for arm64 and load it into the kind 
 	docker build --platform linux/arm64 -t $(BENCH_IMAGE) https://github.com/kubernetes-sigs/inference-perf.git#v0.7.1
 	kind load docker-image $(BENCH_IMAGE) --name kind
 
-bench: ## Start a benchmark Job (BACKEND=in-cluster|native) and follow its output
-	@JOB=$$(sed 's/BACKEND/$(BACKEND)/g' loadtest/job.yaml | $(K) create -f - -o name) && echo "started $$JOB" && \
+bench: ## Start a benchmark Job (BACKEND=in-cluster|native) and follow its output; quantization is read from the server
+	@QUANT=$$(./scripts/server-quant.sh $(BACKEND)) && echo "backend=$(BACKEND) quant=$$QUANT" && \
+	JOB=$$(sed -e 's/BACKEND/$(BACKEND)/g' -e "s/QUANT/$$QUANT/g" loadtest/job.yaml | $(K) create -f - -o name) && echo "started $$JOB" && \
 	$(K) -n loadtest wait --for=condition=Ready pod -l job-name=$${JOB#job.batch/} --timeout=180s || true; \
 	$(K) -n loadtest logs -f $$JOB
 
@@ -177,6 +178,10 @@ bench-results: ## Copy all reports from the cluster into ./results
 	@mkdir -p results
 	$(K) apply -f loadtest/fetch-pod.yaml
 	$(K) -n loadtest wait --for=condition=Ready pod/bench-fetch --timeout=120s
-	$(K) -n loadtest cp bench-fetch:/data/reports ./results
+	@rm -rf results/.incoming && $(K) -n loadtest cp bench-fetch:/data/reports results/.incoming
 	$(K) -n loadtest delete pod bench-fetch --wait=false
-	@ls -1 results
+	@# Keep only runs not already in ./results (matched on the YYYYMMDD-HHMMSS timestamp,
+	@# so renamed folders aren't copied back as duplicates).
+	@for d in results/.incoming/*/; do d=$${d%/}; ts=$$(echo $$d | grep -oE '[0-9]{8}-[0-9]{6}$$'); \
+	  if ls results | grep -q -- "$$ts$$"; then echo "  have  $$(basename $$d)"; else mv "$$d" results/ && echo "  NEW   $$(basename $$d)"; fi; done
+	@rm -rf results/.incoming
