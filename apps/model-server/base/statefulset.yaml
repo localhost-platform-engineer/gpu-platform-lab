@@ -10,10 +10,12 @@ metadata:
   labels: { app.kubernetes.io/name: model-server }
 spec:
   serviceName: model-server-headless   # required by StatefulSets; gives pods stable DNS names
-  replicas: 1
+  # PAUSED (2026-12-11): 0 replicas to free ~1.9 GiB while not benchmarking. The model
+  # volume is kept, so `replicas: 1` brings it back without re-downloading.
+  replicas: 0
   podManagementPolicy: Parallel
-  # Delete a replica's PVC when scaling down (no orphaned model copies); keep it on delete.
-  persistentVolumeClaimRetentionPolicy: { whenScaled: Delete, whenDeleted: Retain }
+  # Keep the model volume when scaling down (pause/resume without a 1 GB re-download).
+  persistentVolumeClaimRetentionPolicy: { whenScaled: Retain, whenDeleted: Retain }
   selector:
     matchLabels: { app.kubernetes.io/name: model-server }
   template:

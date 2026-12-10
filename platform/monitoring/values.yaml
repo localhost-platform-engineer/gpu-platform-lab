@@ -13,7 +13,9 @@ defaultRules:
 
 grafana:
   adminPassword: admin        # local-only cluster; never reuse a real password
-  replicas: 1
+  # PAUSED (2026-12-11): 0 replicas to free ~0.55 GiB. Dashboards live in git (ConfigMaps),
+  # so nothing is lost; set back to 1 to open http://grafana.localtest.me again.
+  replicas: 0
   resources:                  # measured ~290 MiB
     requests: { cpu: 20m, memory: 256Mi }
     limits:   { memory: 512Mi }
