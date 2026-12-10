@@ -26,12 +26,53 @@ global:
 
 configs:
   params:
-    # Skip TLS on argocd-server: we only reach it via kubectl port-forward on localhost.
+    # Plain HTTP on argocd-server: reached via the lab gateway (HTTP) or port-forward on localhost.
     server.insecure: true
 
 server:
   replicas: 2
   pdb: { enabled: true, minAvailable: 1 }
+  # argocd.localtest.me through the lab gateway (platform/gateway/). Needs the Gateway API
+  # CRDs, so apply this only after the envoy-gateway app is Healthy.
+  httproute:
+    enabled: true
+    parentRefs:
+      - { name: lab, namespace: envoy-gateway-system }
+    hostnames: [argocd.localtest.me]
+
+# Failover policy for the Argo CD route (same idea as platform/gateway/route-*.yaml).
+# Lives here because the lab's AppProject can't write into the argocd namespace.
+extraObjects:
+  - apiVersion: gateway.envoyproxy.io/v1alpha1
+    kind: BackendTrafficPolicy
+    metadata:
+      name: argocd-server
+      namespace: argocd
+    spec:
+      targetRefs:
+        - { group: gateway.networking.k8s.io, kind: HTTPRoute, name: argocd-server }
+      timeout:
+        tcp: { connectTimeout: 1s }
+      retry:
+        numRetries: 3
+        retryOn:
+          triggers: [connect-failure, reset, retriable-status-codes]
+          httpStatusCodes: [502, 503, 504]
+      healthCheck:
+        active:
+          type: HTTP
+          interval: 2s
+          timeout: 1s
+          unhealthyThreshold: 2
+          healthyThreshold: 1
+          http:
+            path: /healthz
+            expectedStatuses: [200]
+        passive:
+          consecutiveGatewayErrors: 1
+          interval: 2s
+          baseEjectionTime: 30s
+          maxEjectionPercent: 50
 
 repoServer:
   replicas: 2

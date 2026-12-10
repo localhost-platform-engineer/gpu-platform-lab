@@ -1,0 +1,46 @@
+# Envoy Gateway: the CONTROLLER that turns Gateway/HTTPRoute objects into Envoy proxy pods.
+# Also installs the Gateway API CRDs (Gateway, HTTPRoute, ...) and Envoy Gateway's own CRDs.
+# The actual proxies (data plane) are configured in platform/gateway/ (40-gateway.yaml).
+apiVersion: argoproj.io/v1alpha1
+kind: Application
+metadata:
+  name: envoy-gateway
+  namespace: argocd
+  annotations:
+    argocd.argoproj.io/sync-wave: "1"
+  finalizers:
+    - resources-finalizer.argocd.argoproj.io/foreground
+spec:
+  project: gpu-platform-lab
+  source:
+    repoURL: docker.io/envoyproxy
+    chart: gateway-helm
+    targetRevision: 1.10.1          # pinned; bump deliberately
+    helm:
+      releaseName: eg
+      valuesObject:
+        deployment:
+          # Controller HA: 2 replicas with leader election. If both die, existing proxies
+          # keep serving with their last config; only config changes wait.
+          replicas: 2
+          pod:
+            affinity:
+              podAntiAffinity:
+                preferredDuringSchedulingIgnoredDuringExecution:
+                  - weight: 100
+                    podAffinityTerm:
+                      topologyKey: kubernetes.io/hostname
+                      labelSelector:
+                        matchLabels: { control-plane: envoy-gateway }
+        podDisruptionBudget:
+          minAvailable: 1
+  destination:
+    server: https://kubernetes.default.svc
+    namespace: envoy-gateway-system
+  syncPolicy:
+    automated: { prune: true, selfHeal: true }
+    syncOptions:
+      - ServerSideApply=true   # Gateway API CRDs are too big for client-side apply
+    retry:
+      limit: 10
+      backoff: { duration: 10s, factor: 2, maxDuration: 3m }

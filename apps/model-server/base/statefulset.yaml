@@ -20,6 +20,9 @@ spec:
     metadata:
       labels: { app.kubernetes.io/name: model-server }
     spec:
+      # Planned shutdowns (drain, rollout): preStop keeps the pod serving for 15s while the
+      # gateway's health checks and the Service stop sending it new requests. Then SIGTERM.
+      terminationGracePeriodSeconds: 60
       affinity:
         podAntiAffinity:
           # HARD rule: never put two replicas on the same node; otherwise one node failure
@@ -68,6 +71,9 @@ spec:
             - --threads
             - "4"
           ports: [{ name: http, containerPort: 8080 }]
+          lifecycle:
+            preStop:
+              sleep: { seconds: 15 }   # built-in sleep action (GA in k8s 1.34); no shell needed
           # /health returns 503 while the model loads. The startup probe holds off the
           # other two probes, so liveness can't kill the pod mid-load.
           startupProbe:

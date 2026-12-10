@@ -1,0 +1,10 @@
+# Argo CD's own route is NOT here: it's created by the Argo CD Helm chart
+# (platform/argocd/values.yaml, server.httproute), because the lab's AppProject
+# is deliberately not allowed to write into the argocd namespace.
+apiVersion: kustomize.config.k8s.io/v1beta1
+kind: Kustomization
+resources:
+  - envoyproxy.yaml
+  - gateway.yaml
+  - route-model-server.yaml
+  - route-grafana.yaml

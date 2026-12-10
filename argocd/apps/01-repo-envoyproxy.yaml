@@ -1,0 +1,16 @@
+# Registers Docker Hub's envoyproxy namespace as a Helm OCI repository in Argo CD.
+# Public chart, so no credentials. Argo CD reads Secrets with this label as repo config.
+apiVersion: v1
+kind: Secret
+metadata:
+  name: repo-envoyproxy-oci
+  namespace: argocd
+  labels:
+    argocd.argoproj.io/secret-type: repository
+  annotations:
+    argocd.argoproj.io/sync-wave: "-5"
+stringData:
+  name: envoyproxy
+  type: helm
+  url: docker.io/envoyproxy
+  enableOCI: "true"

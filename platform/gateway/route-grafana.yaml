@@ -1,0 +1,54 @@
+# grafana.localtest.me -> Grafana (both replicas)
+apiVersion: gateway.networking.k8s.io/v1
+kind: HTTPRoute
+metadata:
+  name: grafana
+  namespace: monitoring
+spec:
+  parentRefs:
+    - { name: lab, namespace: envoy-gateway-system }
+  hostnames: [grafana.localtest.me]
+  rules:
+    - backendRefs:
+        - { name: kps-grafana, port: 80 }
+---
+apiVersion: gateway.envoyproxy.io/v1alpha1
+kind: BackendTrafficPolicy
+metadata:
+  name: grafana
+  namespace: monitoring
+spec:
+  targetRefs:
+    - { group: gateway.networking.k8s.io, kind: HTTPRoute, name: grafana }
+  # Sticky sessions: each Grafana replica keeps logins in its own SQLite DB, so a browser
+  # must keep hitting the same replica. Envoy sets this cookie and hashes on it.
+  # If that replica dies you land on the other one and log in again (prod: shared Postgres).
+  loadBalancer:
+    type: ConsistentHash
+    consistentHash:
+      type: Cookie
+      cookie:
+        name: lab-grafana-affinity
+        ttl: 24h
+  timeout:
+    tcp: { connectTimeout: 1s }
+  retry:
+    numRetries: 3
+    retryOn:
+      triggers: [connect-failure, reset, retriable-status-codes]
+      httpStatusCodes: [502, 503, 504]
+  healthCheck:
+    active:
+      type: HTTP
+      interval: 2s
+      timeout: 1s
+      unhealthyThreshold: 2
+      healthyThreshold: 1
+      http:
+        path: /api/health
+        expectedStatuses: [200]
+    passive:
+      consecutiveGatewayErrors: 1
+      interval: 2s
+      baseEjectionTime: 30s
+      maxEjectionPercent: 50

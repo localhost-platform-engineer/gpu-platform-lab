@@ -12,13 +12,16 @@ spec:
   sourceRepos:
     - https://github.com/localhost-platform-engineer/gpu-platform-lab.git
     - https://prometheus-community.github.io/helm-charts
+    - docker.io/envoyproxy                 # Envoy Gateway Helm chart (OCI registry)
   destinations:
+    - { server: https://kubernetes.default.svc, namespace: envoy-gateway-system }
     - { server: https://kubernetes.default.svc, namespace: inference }
     - { server: https://kubernetes.default.svc, namespace: loadtest }
     - { server: https://kubernetes.default.svc, namespace: monitoring }
     # kube-prometheus-stack also installs a few objects into kube-system
     - { server: https://kubernetes.default.svc, namespace: kube-system }
-  # Cluster-scoped objects we need: namespaces, CRDs, RBAC, admission webhooks.
+  # Cluster-scoped objects we need: namespaces, CRDs, RBAC, admission webhooks/policies,
+  # and the GatewayClass (cluster-wide "which controller handles Gateways").
   clusterResourceWhitelist:
     - { group: "", kind: Namespace }
     - { group: apiextensions.k8s.io, kind: CustomResourceDefinition }
@@ -26,3 +29,6 @@ spec:
     - { group: rbac.authorization.k8s.io, kind: ClusterRoleBinding }
     - { group: admissionregistration.k8s.io, kind: MutatingWebhookConfiguration }
     - { group: admissionregistration.k8s.io, kind: ValidatingWebhookConfiguration }
+    - { group: admissionregistration.k8s.io, kind: ValidatingAdmissionPolicy }
+    - { group: admissionregistration.k8s.io, kind: ValidatingAdmissionPolicyBinding }
+    - { group: gateway.networking.k8s.io, kind: GatewayClass }

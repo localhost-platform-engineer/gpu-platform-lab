@@ -1,0 +1,43 @@
+# How Envoy Gateway should run the lab's proxy pods (the data plane that carries traffic).
+apiVersion: gateway.envoyproxy.io/v1alpha1
+kind: EnvoyProxy
+metadata:
+  name: lab-proxy
+  namespace: envoy-gateway-system
+spec:
+  provider:
+    type: Kubernetes
+    kubernetes:
+      envoyDeployment:
+        replicas: 2
+        # Replace ONE proxy at a time and never create an extra one first (maxSurge 0).
+        # That lets us use a HARD one-per-node rule without rollouts getting stuck on 2 nodes,
+        # and means after a node outage the replacement waits for a node of its own
+        # instead of doubling up on the survivor (which would make the NEXT failure fatal).
+        strategy:
+          type: RollingUpdate
+          rollingUpdate: { maxSurge: 0, maxUnavailable: 1 }
+        pod:
+          affinity:
+            podAntiAffinity:
+              requiredDuringSchedulingIgnoredDuringExecution:
+                - topologyKey: kubernetes.io/hostname
+                  labelSelector:
+                    matchLabels: { gateway.envoyproxy.io/owning-gateway-name: lab }
+        container:
+          resources:
+            requests: { cpu: 100m, memory: 128Mi }
+            limits:   { memory: 512Mi }
+      envoyPDB:
+        minAvailable: 1
+      envoyService:
+        type: LoadBalancer
+        # Local: the outer load balancer only sends traffic to nodes that have a READY
+        # proxy pod (it checks each node's health-check port). No extra hop between nodes.
+        externalTrafficPolicy: Local
+  # Graceful shutdown on planned restarts: the proxy first reports unhealthy so the outer
+  # load balancer stops sending new connections (it checks every 2s, needs 2 failures),
+  # keeps serving in-flight requests for at least minDrainDuration, then exits.
+  shutdown:
+    minDrainDuration: 10s
+    drainTimeout: 60s

@@ -1,0 +1,30 @@
+# GatewayClass: "Gateways of class 'lab' are run by Envoy Gateway, using the lab-proxy settings."
+apiVersion: gateway.networking.k8s.io/v1
+kind: GatewayClass
+metadata:
+  name: lab
+spec:
+  controllerName: gateway.envoyproxy.io/gatewayclass-controller
+  parametersRef:
+    group: gateway.envoyproxy.io
+    kind: EnvoyProxy
+    name: lab-proxy
+    namespace: envoy-gateway-system
+---
+# Gateway: the single front door. One HTTP listener on port 80 for *.localtest.me
+# (a public DNS name that always resolves to 127.0.0.1, handy for host-based routing).
+apiVersion: gateway.networking.k8s.io/v1
+kind: Gateway
+metadata:
+  name: lab
+  namespace: envoy-gateway-system
+spec:
+  gatewayClassName: lab
+  listeners:
+    - name: http
+      protocol: HTTP
+      port: 80
+      hostname: "*.localtest.me"
+      allowedRoutes:
+        namespaces:
+          from: All      # routes live next to their apps (inference, monitoring, argocd)

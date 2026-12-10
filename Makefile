@@ -8,7 +8,7 @@ K                    := kubectl --context $(KUBE_CONTEXT)
 
 NODE                 ?= kind-worker2
 
-.PHONY: help check argocd-diff argocd-upgrade argocd-password argocd-ui bootstrap status grafana prometheus model-test where ha-probe node-down node-up
+.PHONY: help check argocd-diff argocd-upgrade argocd-password argocd-ui bootstrap status grafana prometheus model-test where ha-probe node-down node-up lb gateway-url gw-probe
 
 help: ## List targets
 	@grep -E '^[a-z-]+:.*##' $(MAKEFILE_LIST) | awk -F':.*## ' '{printf "  %-16s %s\n", $$1, $$2}'
@@ -16,6 +16,7 @@ help: ## List targets
 check: ## Render every kustomize dir locally (catches YAML mistakes before you push)
 	$(K) kustomize platform/namespaces > /dev/null && echo "namespaces ok"
 	$(K) kustomize apps/model-server/overlays/in-cluster > /dev/null && echo "model-server ok"
+	$(K) kustomize platform/gateway > /dev/null && echo "gateway ok"
 
 argocd-diff: ## Show what the Argo CD upgrade would change (needs: helm plugin install https://github.com/databus23/helm-diff)
 	helm repo update argo
@@ -71,3 +72,20 @@ node-down: ## Simulate a node crash: stop the node's container (NODE=kind-worker
 
 node-up: ## Bring the node back (NODE=kind-worker2)
 	docker start $(NODE)
+
+# ---- Gateway / load balancer ----------------------------------------------------------
+
+lb: ## Run the kind LoadBalancer provider (needs sudo on macOS). Keep this terminal open
+	sudo cloud-provider-kind
+
+gateway-url: ## Print the URLs for Argo CD, Grafana and the model server through the gateway
+	@P=$$(./scripts/gateway-port.sh) && \
+	echo "  Argo CD : http://argocd.localtest.me:$$P" && \
+	echo "  Grafana : http://grafana.localtest.me:$$P" && \
+	echo "  Model   : http://model.localtest.me:$$P/v1/models"
+
+gw-probe: ## From your Mac, through the LB + gateway, hit the model every 0.5s (Ctrl-C to stop)
+	@P=$$(./scripts/gateway-port.sh) && echo "probing model.localtest.me via localhost:$$P" && \
+	while true; do printf "%s " "$$(date +%T)"; \
+	  curl -s -o /dev/null -m 5 -H 'Host: model.localtest.me' -w '%{http_code} %{time_total}s\n' "http://localhost:$$P/health" || echo DOWN; \
+	  sleep 0.5; done
