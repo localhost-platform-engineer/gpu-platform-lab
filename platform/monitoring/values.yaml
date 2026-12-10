@@ -6,6 +6,11 @@
 #
 # "Fast reschedule" tolerations stay: if a node dies, pods move after 30s instead of 300s.
 
+defaultRules:
+  disabled:
+    # kind nodes are containers without their own clock sync, so this always fires there.
+    NodeClockNotSynchronising: true
+
 grafana:
   adminPassword: admin        # local-only cluster; never reuse a real password
   replicas: 1

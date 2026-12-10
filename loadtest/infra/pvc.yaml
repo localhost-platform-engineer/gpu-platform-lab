@@ -1,0 +1,12 @@
+# Shared by all benchmark runs:
+#   /data/hf-cache  Hugging Face tokenizer cache (downloaded once, not every run)
+#   /data/reports   inference-perf reports, copied to ./results with `make bench-results`
+apiVersion: v1
+kind: PersistentVolumeClaim
+metadata:
+  name: bench-data
+spec:
+  accessModes: [ReadWriteOnce]
+  resources:
+    requests:
+      storage: 2Gi

@@ -1,0 +1,20 @@
+# Scrape inference-perf's live metrics while a benchmark Job runs (requests in flight,
+# time-to-first-token / latency histograms per stage). Labels on the series:
+#   backend = which backend the run targeted (from the pod label)
+#   run     = the Job name, so runs can be told apart
+apiVersion: monitoring.coreos.com/v1
+kind: PodMonitor
+metadata:
+  name: inference-perf
+spec:
+  selector:
+    matchLabels: { app.kubernetes.io/name: inference-perf }
+  podMetricsEndpoints:
+    - port: metrics
+      path: /metrics
+      interval: 5s
+      relabelings:
+        - sourceLabels: [__meta_kubernetes_pod_label_backend]
+          targetLabel: backend
+        - sourceLabels: [__meta_kubernetes_pod_label_job_name]
+          targetLabel: run

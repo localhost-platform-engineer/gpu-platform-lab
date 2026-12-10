@@ -1,0 +1,53 @@
+# One benchmark run. Not applied by Argo CD: `make bench BACKEND=in-cluster|native`
+# replaces BACKEND below and creates a new Job (generateName gives each run a unique name).
+#
+# Image: inference-perf v0.7.1 built locally for arm64 (`make bench-image`), because the
+# official image is amd64-only and emulation would slow the load generator itself.
+apiVersion: batch/v1
+kind: Job
+metadata:
+  generateName: bench-BACKEND-
+  namespace: loadtest
+  labels: { app.kubernetes.io/name: inference-perf, backend: BACKEND }
+spec:
+  backoffLimit: 0                    # a failed benchmark should be looked at, not retried
+  ttlSecondsAfterFinished: 86400     # clean up the Job a day later (reports stay on the PVC)
+  template:
+    metadata:
+      labels: { app.kubernetes.io/name: inference-perf, backend: BACKEND }
+    spec:
+      restartPolicy: Never
+      securityContext:
+        runAsNonRoot: true
+        runAsUser: 65534
+        runAsGroup: 65534
+        seccompProfile: { type: RuntimeDefault }
+      containers:
+        - name: inference-perf
+          image: inference-perf:v0.7.1-local
+          imagePullPolicy: Never         # loaded into the kind nodes by `make bench-image`
+          command: ["inference-perf", "--config_file", "/etc/inference-perf/config.yaml"]
+          env:
+            - { name: HF_HOME, value: /data/hf-cache }
+            - { name: HOME, value: /tmp }
+            - { name: PYTHONDONTWRITEBYTECODE, value: "1" }
+          ports:
+            - { name: metrics, containerPort: 9464 }
+          resources:
+            requests: { cpu: 500m, memory: 512Mi }
+            limits:   { cpu: "2", memory: 2Gi }
+          securityContext:
+            allowPrivilegeEscalation: false
+            readOnlyRootFilesystem: true
+            capabilities: { drop: [ALL] }
+          volumeMounts:
+            - { name: config, mountPath: /etc/inference-perf, readOnly: true }
+            - { name: data, mountPath: /data }
+            - { name: tmp, mountPath: /tmp }
+      volumes:
+        - name: config
+          configMap: { name: bench-BACKEND }
+        - name: data
+          persistentVolumeClaim: { claimName: bench-data }
+        - name: tmp
+          emptyDir: {}

@@ -8,7 +8,7 @@ K                    := kubectl --context $(KUBE_CONTEXT)
 
 NODE                 ?= kind-worker2
 
-.PHONY: help check refresh ship argocd-diff argocd-upgrade argocd-password argocd-ui bootstrap status grafana prometheus model-test where ha-probe node-down node-up lb-up lb-down lb-reload lb-logs gateway-url gw-probe native-model native-up native-test metrics-check
+.PHONY: help check refresh ship argocd-diff argocd-upgrade argocd-password argocd-ui bootstrap status grafana prometheus model-test where ha-probe node-down node-up lb-up lb-down lb-reload lb-logs gateway-url gw-probe native-model native-up native-test metrics-check bench-image bench bench-list bench-results
 
 help: ## List targets
 	@grep -E '^[a-z-]+:.*##' $(MAKEFILE_LIST) | awk -F':.*## ' '{printf "  %-16s %s\n", $$1, $$2}'
@@ -18,6 +18,7 @@ check: ## Render every kustomize dir locally (catches YAML mistakes before you p
 	$(K) kustomize apps/model-server/overlays/in-cluster > /dev/null && echo "model-server ok"
 	$(K) kustomize platform/gateway > /dev/null && echo "gateway ok"
 	$(K) kustomize apps/model-server/native > /dev/null && echo "model-server-native ok"
+	$(K) kustomize loadtest/infra > /dev/null && echo "loadtest ok"
 
 argocd-diff: ## Show what the Argo CD upgrade would change (needs: helm plugin install https://github.com/databus23/helm-diff)
 	helm repo update argo
@@ -151,3 +152,30 @@ metrics-check: ## Ask Prometheus which model-server targets it scrapes and wheth
 	curl -s 'localhost:9090/api/v1/query?query=up%7Bbackend%21%3D%22%22%7D' | \
 	python3 -c 'import sys,json; [print(r["metric"].get("backend"), r["metric"].get("instance"), "UP" if r["value"][1]=="1" else "DOWN") for r in json.load(sys.stdin)["data"]["result"]]'; \
 	kill $$PF
+
+# ---- Load testing (step 7): inference-perf as Kubernetes Jobs --------------------------
+# Infra (scenarios, results volume, scrape config) is in loadtest/infra via Argo CD.
+# A run is an event, so it's started here, not from git.
+
+BENCH_IMAGE ?= inference-perf:v0.7.1-local
+BACKEND     ?= in-cluster
+
+bench-image: ## Build inference-perf v0.7.1 for arm64 and load it into the kind nodes (once)
+	docker build --platform linux/arm64 -t $(BENCH_IMAGE) https://github.com/kubernetes-sigs/inference-perf.git#v0.7.1
+	kind load docker-image $(BENCH_IMAGE) --name kind
+
+bench: ## Start a benchmark Job (BACKEND=in-cluster|native) and follow its output
+	@JOB=$$(sed 's/BACKEND/$(BACKEND)/g' loadtest/job.yaml | $(K) create -f - -o name) && echo "started $$JOB" && \
+	$(K) -n loadtest wait --for=condition=Ready pod -l job-name=$${JOB#job.batch/} --timeout=180s || true; \
+	$(K) -n loadtest logs -f $$JOB
+
+bench-list: ## List benchmark runs
+	$(K) -n loadtest get jobs -l app.kubernetes.io/name=inference-perf -L backend
+
+bench-results: ## Copy all reports from the cluster into ./results
+	@mkdir -p results
+	$(K) apply -f loadtest/fetch-pod.yaml
+	$(K) -n loadtest wait --for=condition=Ready pod/bench-fetch --timeout=120s
+	$(K) -n loadtest cp bench-fetch:/data/reports ./results
+	$(K) -n loadtest delete pod bench-fetch --wait=false
+	@ls -1 results

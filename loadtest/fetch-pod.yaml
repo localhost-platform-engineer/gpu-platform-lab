@@ -1,0 +1,29 @@
+# Short-lived helper used by `make bench-results`: mounts the bench-data volume so the
+# reports can be copied to ./results with kubectl cp, then gets deleted.
+apiVersion: v1
+kind: Pod
+metadata:
+  name: bench-fetch
+  namespace: loadtest
+spec:
+  restartPolicy: Never
+  securityContext:
+    runAsNonRoot: true
+    runAsUser: 65534
+    seccompProfile: { type: RuntimeDefault }
+  containers:
+    - name: fetch
+      image: busybox:1.37.0
+      command: ["sleep", "600"]
+      resources:
+        requests: { cpu: 10m, memory: 16Mi }
+        limits:   { memory: 64Mi }
+      securityContext:
+        allowPrivilegeEscalation: false
+        readOnlyRootFilesystem: true
+        capabilities: { drop: [ALL] }
+      volumeMounts:
+        - { name: data, mountPath: /data, readOnly: true }
+  volumes:
+    - name: data
+      persistentVolumeClaim: { claimName: bench-data }

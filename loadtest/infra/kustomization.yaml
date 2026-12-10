@@ -1,0 +1,19 @@
+# Load-test INFRASTRUCTURE, managed by Argo CD (argocd/apps/50-loadtest.yaml):
+# scenario ConfigMaps, the results/cache volume, and the scrape config.
+#
+# The benchmark RUNS themselves are Jobs started on demand with `make bench`
+# (loadtest/job.yaml). A run is an event, not desired state, so it isn't in Argo CD.
+apiVersion: kustomize.config.k8s.io/v1beta1
+kind: Kustomization
+namespace: loadtest
+resources:
+  - pvc.yaml
+  - podmonitor.yaml
+configMapGenerator:
+  - name: bench-in-cluster
+    files: [config.yaml=scenarios/in-cluster.yaml]
+  - name: bench-native
+    files: [config.yaml=scenarios/native.yaml]
+generatorOptions:
+  disableNameSuffixHash: true   # Jobs reference these by fixed name
+  labels: { app.kubernetes.io/part-of: loadtest }

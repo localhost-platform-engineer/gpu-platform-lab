@@ -1,0 +1,24 @@
+# Load-test infrastructure (scenarios, results volume, scrape config). Runs: `make bench`.
+apiVersion: argoproj.io/v1alpha1
+kind: Application
+metadata:
+  name: loadtest
+  namespace: argocd
+  annotations:
+    argocd.argoproj.io/sync-wave: "3"
+  finalizers:
+    - resources-finalizer.argocd.argoproj.io/foreground
+spec:
+  project: gpu-platform-lab
+  source:
+    repoURL: https://github.com/localhost-platform-engineer/gpu-platform-lab.git
+    targetRevision: main
+    path: loadtest/infra
+  destination:
+    server: https://kubernetes.default.svc
+    namespace: loadtest
+  syncPolicy:
+    automated: { prune: true, selfHeal: true }
+    retry:
+      limit: 10
+      backoff: { duration: 10s, factor: 2, maxDuration: 3m }

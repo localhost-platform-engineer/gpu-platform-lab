@@ -1,0 +1,54 @@
+# inference-perf scenario: in-cluster backend (llama.cpp on CPU inside kind).
+# CPU numbers only prove the pipeline works; the real numbers come from native.yaml.
+#
+# Same workload as native.yaml, so results are comparable:
+#   fixed 256 input tokens, fixed 128 output tokens (ignore_eos), fixed seed.
+# The in-cluster server has only 2 slots (lean mode), so stages above 2 measure queueing.
+
+api:
+  type: chat
+  streaming: true             # needed for time-to-first-token and time-per-output-token
+
+server:
+  type: vllm                  # llama.cpp speaks the same OpenAI API + /health readiness route
+  model_name: qwen2.5-1.5b-instruct
+  base_url: http://model-server.inference.svc:8080   # straight to the server, not via the gateway
+  ignore_eos: true            # always generate exactly the requested output length
+
+tokenizer:
+  # llama.cpp reports the GGUF file name as the model id, so pin the real tokenizer.
+  pretrained_model_name_or_path: Qwen/Qwen2.5-1.5B-Instruct
+
+data:
+  type: random
+  input_distribution:  { min: 256, max: 256, mean: 256, std_dev: 0, total_count: 200 }
+  output_distribution: { min: 128, max: 128, mean: 128, std_dev: 0, total_count: 200 }
+
+load:
+  type: concurrent            # keep N requests in flight; one stage per concurrency level
+  base_seed: 12345
+  num_workers: 2
+  worker_max_concurrency: 16
+  request_timeout: 300
+  stages:
+    - { concurrency_level: 1, num_requests: 8 }
+    - { concurrency_level: 2, num_requests: 16 }
+    - { concurrency_level: 4, num_requests: 32 }
+
+report:
+  request_lifecycle:
+    summary: true
+    per_stage: true
+    per_request: false
+    percentiles: [50, 90, 95, 99]
+  prometheus:
+    summary: false            # server metrics come from our own Prometheus, not via inference-perf
+
+storage:
+  local_storage:
+    path: /data/reports/in-cluster-{timestamp}
+
+observability:
+  metrics:
+    port: 9464                # live run metrics for Prometheus (PodMonitor in loadtest/infra)
+    linger_seconds: 30        # > scrape interval, so the final values get scraped
