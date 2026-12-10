@@ -25,6 +25,13 @@ global:
     - { key: node.kubernetes.io/not-ready,   operator: Exists, effect: NoExecute, tolerationSeconds: 30 }
 
 configs:
+  cm:
+    # How often Argo CD checks git for new commits (default 120s + up to 60s jitter = up to 3 min).
+    # 20s + up to 5s is cheap for a handful of apps. For instant syncs use `make ship`,
+    # which pushes and then tells Argo CD to refresh immediately.
+    # (Production uses a git webhook instead; GitHub can't reach a laptop cluster.)
+    timeout.reconciliation: 20s
+    timeout.reconciliation.jitter: 5s
   params:
     # Plain HTTP on argocd-server: reached via the lab gateway (HTTP) or port-forward on localhost.
     server.insecure: true

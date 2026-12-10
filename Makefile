@@ -8,7 +8,7 @@ K                    := kubectl --context $(KUBE_CONTEXT)
 
 NODE                 ?= kind-worker2
 
-.PHONY: help check argocd-diff argocd-upgrade argocd-password argocd-ui bootstrap status grafana prometheus model-test where ha-probe node-down node-up lb gateway-url gw-probe
+.PHONY: help check refresh ship argocd-diff argocd-upgrade argocd-password argocd-ui bootstrap status grafana prometheus model-test where ha-probe node-down node-up lb gateway-url gw-probe
 
 help: ## List targets
 	@grep -E '^[a-z-]+:.*##' $(MAKEFILE_LIST) | awk -F':.*## ' '{printf "  %-16s %s\n", $$1, $$2}'
@@ -33,6 +33,18 @@ argocd-password: ## Print the initial admin password
 
 argocd-ui: ## Argo CD UI on http://localhost:8081
 	$(K) -n argocd port-forward svc/argocd-server 8081:80
+
+# Root first (it may create new apps), then every app in the lab's project.
+refresh: ## Make Argo CD check git NOW (instead of waiting for its next poll)
+	@$(K) -n argocd annotate application gpu-platform-lab argocd.argoproj.io/refresh=normal --overwrite >/dev/null
+	@sleep 3
+	@for a in $$($(K) -n argocd get applications -o jsonpath='{range .items[?(@.spec.project=="gpu-platform-lab")]}{.metadata.name}{" "}{end}'); do \
+	  $(K) -n argocd annotate application $$a argocd.argoproj.io/refresh=normal --overwrite >/dev/null; done
+	@echo "Refresh requested. Watch with: kubectl -n argocd get applications -w"
+
+ship: ## git push, then make Argo CD pick it up immediately
+	git push
+	$(MAKE) refresh
 
 bootstrap: ## Hand the lab to Argo CD (apply the root app-of-apps)
 	$(K) apply -f argocd/root.yaml
