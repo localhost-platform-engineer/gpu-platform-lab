@@ -6,7 +6,7 @@ metadata:
   annotations:
     argocd.argoproj.io/sync-wave: "0"
   finalizers:
-    - resources-finalizer.argocd.argoproj.io
+    - resources-finalizer.argocd.argoproj.io/foreground
 spec:
   project: gpu-platform-lab
   source:
@@ -15,5 +15,8 @@ spec:
     path: platform/namespaces
   destination:
     server: https://kubernetes.default.svc
+    # Namespaces are cluster-scoped, so this value isn't used for them, but the
+    # AppProject only accepts destinations it lists, and an empty one isn't listed.
+    namespace: monitoring
   syncPolicy:
     automated: { prune: true, selfHeal: true }

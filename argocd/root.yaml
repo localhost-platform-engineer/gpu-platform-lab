@@ -7,7 +7,7 @@ metadata:
   name: gpu-platform-lab
   namespace: argocd
   finalizers:
-    - resources-finalizer.argocd.argoproj.io   # deleting root deletes its children
+    - resources-finalizer.argocd.argoproj.io/foreground   # deleting root deletes its children
 spec:
   project: default
   source:
