@@ -1,5 +1,10 @@
 # Local working notes, not for the repo
 PLAN.md
 
+# Claude Code: locally installed third-party skills and personal settings
+.claude/skills/
+.claude/skill-sources/
+.claude/settings.local.json
+
 # macOS
 .DS_Store
