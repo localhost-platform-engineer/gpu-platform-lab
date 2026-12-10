@@ -8,7 +8,7 @@ K                    := kubectl --context $(KUBE_CONTEXT)
 
 NODE                 ?= kind-worker2
 
-.PHONY: help check refresh ship argocd-diff argocd-upgrade argocd-password argocd-ui bootstrap status grafana prometheus model-test where ha-probe node-down node-up lb gateway-url gw-probe
+.PHONY: help check refresh ship argocd-diff argocd-upgrade argocd-password argocd-ui bootstrap status grafana prometheus model-test where ha-probe node-down node-up lb-up lb-down lb-reload lb-logs gateway-url gw-probe
 
 help: ## List targets
 	@grep -E '^[a-z-]+:.*##' $(MAKEFILE_LIST) | awk -F':.*## ' '{printf "  %-16s %s\n", $$1, $$2}'
@@ -85,19 +85,37 @@ node-down: ## Simulate a node crash: stop the node's container (NODE=kind-worker
 node-up: ## Bring the node back (NODE=kind-worker2)
 	docker start $(NODE)
 
-# ---- Gateway / load balancer ----------------------------------------------------------
+# ---- Edge load balancer (HAProxy) -------------------------------------------------------
+# A plain container on Docker's "kind" network. No sudo, no Docker socket, no capabilities,
+# read-only filesystem; it only publishes ports on 127.0.0.1. Config: edge/haproxy.cfg.
 
-lb: ## Run the kind LoadBalancer provider (needs sudo on macOS). Keep this terminal open
-	sudo cloud-provider-kind
+EDGE_IMAGE ?= haproxy:3.4.9-alpine
+EDGE_NAME  ?= lab-edge-lb
 
-gateway-url: ## Print the URLs for Argo CD, Grafana and the model server through the gateway
-	@P=$$(./scripts/gateway-port.sh) && \
-	echo "  Argo CD : http://argocd.localtest.me:$$P" && \
-	echo "  Grafana : http://grafana.localtest.me:$$P" && \
-	echo "  Model   : http://model.localtest.me:$$P/v1/models"
+lb-up: ## Start the edge load balancer on http://*.localtest.me (port 80) + stats on :8404
+	docker run -d --name $(EDGE_NAME) --network kind --restart unless-stopped \
+	  -p 127.0.0.1:80:8080 -p 127.0.0.1:8404:8404 \
+	  --read-only --cap-drop ALL --security-opt no-new-privileges \
+	  -v "$(CURDIR)/edge/haproxy.cfg:/usr/local/etc/haproxy/haproxy.cfg:ro" \
+	  $(EDGE_IMAGE)
+	@echo "Stats (which nodes are UP): http://localhost:8404"
 
-gw-probe: ## From your Mac, through the LB + gateway, hit the model every 0.5s (Ctrl-C to stop)
-	@P=$$(./scripts/gateway-port.sh) && echo "probing model.localtest.me via localhost:$$P" && \
-	while true; do printf "%s " "$$(date +%T)"; \
-	  curl -s -o /dev/null -m 5 -H 'Host: model.localtest.me' -w '%{http_code} %{time_total}s\n' "http://localhost:$$P/health" || echo DOWN; \
+lb-down: ## Stop and remove the edge load balancer
+	docker rm -f $(EDGE_NAME)
+
+lb-reload: ## Apply edits to edge/haproxy.cfg (restarts the container)
+	docker restart $(EDGE_NAME)
+
+lb-logs: ## Follow the edge load balancer's logs (health check changes, connections)
+	docker logs -f $(EDGE_NAME)
+
+gateway-url: ## Print the URLs for Argo CD, Grafana and the model server
+	@echo "  Argo CD : http://argocd.localtest.me"
+	@echo "  Grafana : http://grafana.localtest.me"
+	@echo "  Model   : http://model.localtest.me/v1/models"
+	@echo "  LB stats: http://localhost:8404"
+
+gw-probe: ## From your Mac, through edge LB + gateway, hit the model every 0.5s (Ctrl-C to stop)
+	@while true; do printf "%s " "$$(date +%T)"; \
+	  curl -s -o /dev/null -m 5 -w '%{http_code} %{time_total}s\n' http://model.localtest.me/health || echo DOWN; \
 	  sleep 0.5; done

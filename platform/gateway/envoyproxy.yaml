@@ -31,10 +31,23 @@ spec:
       envoyPDB:
         minAvailable: 1
       envoyService:
-        type: LoadBalancer
-        # Local: the outer load balancer only sends traffic to nodes that have a READY
-        # proxy pod (it checks each node's health-check port). No extra hop between nodes.
+        # NodePort: the edge load balancer (edge/haproxy.cfg, a plain container on your Mac)
+        # reaches the proxies on every node at fixed ports. No cloud LB controller needed.
+        type: NodePort
+        # Local: a node only accepts gateway traffic if a proxy pod runs ON that node,
+        # so HAProxy's per-node health check tells it exactly which nodes can serve.
         externalTrafficPolicy: Local
+        # Pin the node ports so the HAProxy config can be static and live in git:
+        #   30080 -> proxy HTTP listener (Gateway port 80)
+        #   30081 -> proxy readiness endpoint (/ready on 19003). It fails as soon as a proxy
+        #            starts draining, so HAProxy stops sending it new connections first.
+        patch:
+          type: StrategicMerge
+          value:
+            spec:
+              ports:
+                - { port: 80, nodePort: 30080 }
+                - { name: ready, port: 19003, targetPort: 19003, nodePort: 30081, protocol: TCP }
   # Graceful shutdown on planned restarts: the proxy first reports unhealthy so the outer
   # load balancer stops sending new connections (it checks every 2s, needs 2 failures),
   # keeps serving in-flight requests for at least minDrainDuration, then exits.
