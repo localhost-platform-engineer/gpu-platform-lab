@@ -1,0 +1,68 @@
+# Step 9: recording rules + SLO alerts for the inference lab.
+#
+# Recording rules precompute the expensive histogram queries every 30s, so dashboards
+# read a ready-made series instead of re-crunching histograms on every refresh.
+# Naming convention: level:metric:operation (https://prometheus.io/docs/practices/rules/).
+#
+# SLO: p95 time-to-first-token (TTFT) under 2 s. llama.cpp doesn't export a TTFT histogram,
+# so the SLO is measured from the client side: inference-perf runs (loadtest namespace).
+apiVersion: monitoring.coreos.com/v1
+kind: PrometheusRule
+metadata:
+  name: lab-inference
+  labels: { app.kubernetes.io/part-of: gpu-platform-lab }
+spec:
+  groups:
+    - name: lab-inference.recording
+      rules:
+        - record: lab:inference_perf_ttft_seconds:p95_1m
+          expr: histogram_quantile(0.95, sum by (backend, run, concurrency, le) (rate(inference_perf_time_to_first_token_seconds_bucket[1m])))
+        - record: lab:inference_perf_ttft_seconds:p50_1m
+          expr: histogram_quantile(0.50, sum by (backend, run, concurrency, le) (rate(inference_perf_time_to_first_token_seconds_bucket[1m])))
+        - record: lab:inference_perf_tpot_seconds:p50_1m
+          expr: histogram_quantile(0.50, sum by (backend, run, concurrency, le) (rate(inference_perf_time_per_output_token_seconds_bucket[1m])))
+        - record: lab:inference_perf_request_latency_seconds:p95_1m
+          expr: histogram_quantile(0.95, sum by (backend, run, concurrency, le) (rate(inference_perf_request_latency_seconds_bucket[1m])))
+        - record: lab:inference_perf_output_tokens:rate1m
+          expr: sum by (backend, run, concurrency) (rate(inference_perf_output_tokens_total[1m]))
+        - record: lab:llamacpp_tokens_predicted:rate1m
+          expr: sum by (backend) (rate(llamacpp:tokens_predicted_total[1m]))
+        - record: lab:llamacpp_prompt_tokens:rate1m
+          expr: sum by (backend) (rate(llamacpp:prompt_tokens_total[1m]))
+
+    - name: lab-inference.alerts
+      rules:
+        - alert: InferenceTTFTSLOBreach
+          # `for: 1m` so a single slow scrape window doesn't fire it.
+          expr: lab:inference_perf_ttft_seconds:p95_1m > 2
+          for: 1m
+          labels: { severity: warning }
+          annotations:
+            summary: "p95 time-to-first-token above 2s on {{ $labels.backend }} at concurrency {{ $labels.concurrency }}"
+            description: "Run {{ $labels.run }}: p95 TTFT is {{ $value | humanizeDuration }} (SLO: under 2s)."
+
+        - alert: InferenceRequestFailures
+          expr: sum by (backend, run) (rate(inference_perf_requests_total{status="failure"}[2m])) > 0
+          for: 1m
+          labels: { severity: warning }
+          annotations:
+            summary: "Benchmark requests failing on {{ $labels.backend }} (run {{ $labels.run }})"
+            description: "Check the Job log: kubectl -n loadtest logs job/{{ $labels.run }}"
+
+        - alert: ModelServerQueueing
+          # Requests waiting for a free slot for 5 minutes: more load than the server has slots.
+          expr: max by (backend) (llamacpp:requests_deferred) > 0
+          for: 5m
+          labels: { severity: info }
+          annotations:
+            summary: "{{ $labels.backend }} model server has had queued requests for 5 minutes"
+            description: "{{ $value }} request(s) waiting. Add slots (--parallel) or replicas."
+
+        - alert: InClusterModelServerDown
+          # Native (Mac) backend is excluded: it's started on demand, so "down" is normal.
+          expr: up{backend="in-cluster"} == 0
+          for: 2m
+          labels: { severity: warning }
+          annotations:
+            summary: "In-cluster model server is not being scraped ({{ $labels.instance }})"
+            description: "kubectl -n inference get pods; kubectl -n inference logs statefulset/model-server"

@@ -1,7 +1,8 @@
 # Scrape inference-perf's live metrics while a benchmark Job runs (requests in flight,
 # time-to-first-token / latency histograms per stage). Labels on the series:
-#   backend = which backend the run targeted (from the pod label)
-#   run     = the Job name, so runs can be told apart
+#   backend     = which backend the run targeted (from the pod label)
+#   run         = the Job name, so runs can be told apart
+#   concurrency = derived from inference-perf's `stage` label (see below)
 apiVersion: monitoring.coreos.com/v1
 kind: PodMonitor
 metadata:
@@ -18,3 +19,13 @@ spec:
           targetLabel: backend
         - sourceLabels: [__meta_kubernetes_pod_label_job_name]
           targetLabel: run
+      # inference-perf labels series by stage index, not concurrency. Every scenario in
+      # loadtest/infra/scenarios doubles concurrency per stage (1, 2, 4, 8, 16, 32), so
+      # stage N = concurrency 2^N. Keep that order when editing scenarios, or this lies.
+      metricRelabelings:
+        - { sourceLabels: [stage], regex: "0", targetLabel: concurrency, replacement: "1" }
+        - { sourceLabels: [stage], regex: "1", targetLabel: concurrency, replacement: "2" }
+        - { sourceLabels: [stage], regex: "2", targetLabel: concurrency, replacement: "4" }
+        - { sourceLabels: [stage], regex: "3", targetLabel: concurrency, replacement: "8" }
+        - { sourceLabels: [stage], regex: "4", targetLabel: concurrency, replacement: "16" }
+        - { sourceLabels: [stage], regex: "5", targetLabel: concurrency, replacement: "32" }

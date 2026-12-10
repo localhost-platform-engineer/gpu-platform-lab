@@ -2,7 +2,8 @@
 # These are the real performance numbers.
 #
 # Same workload as in-cluster.yaml: 256 input / 128 output tokens, fixed seed.
-# Start the server with enough slots for the highest stage:  make native-up NATIVE_SLOTS=16
+# Start the server with enough slots for the highest stage:  make native-up NATIVE_SLOTS=32
+# Stages must keep doubling (1, 2, 4, ...): the PodMonitor derives `concurrency` from stage index.
 
 api:
   type: chat
@@ -19,8 +20,8 @@ tokenizer:
 
 data:
   type: random
-  input_distribution:  { min: 256, max: 256, mean: 256, std_dev: 0, total_count: 400 }
-  output_distribution: { min: 128, max: 128, mean: 128, std_dev: 0, total_count: 400 }
+  input_distribution:  { min: 256, max: 256, mean: 256, std_dev: 0, total_count: 600 }
+  output_distribution: { min: 128, max: 128, mean: 128, std_dev: 0, total_count: 600 }
 
 load:
   type: concurrent
@@ -34,6 +35,7 @@ load:
     - { concurrency_level: 4,  num_requests: 32 }
     - { concurrency_level: 8,  num_requests: 64 }
     - { concurrency_level: 16, num_requests: 128 }
+    - { concurrency_level: 32, num_requests: 128 }   # where does throughput level off?
 
 report:
   request_lifecycle:

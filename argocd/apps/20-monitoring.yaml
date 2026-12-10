@@ -22,6 +22,10 @@ spec:
     - repoURL: https://github.com/localhost-platform-engineer/gpu-platform-lab.git
       targetRevision: main
       ref: values
+    # Lab dashboards + alert rules (kustomize), deployed alongside the chart.
+    - repoURL: https://github.com/localhost-platform-engineer/gpu-platform-lab.git
+      targetRevision: main
+      path: platform/monitoring/extras
   destination:
     server: https://kubernetes.default.svc
     namespace: monitoring

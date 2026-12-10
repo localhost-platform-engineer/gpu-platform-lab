@@ -1,0 +1,17 @@
+# Lab-specific monitoring, deployed by the `monitoring` Argo CD app next to the
+# kube-prometheus-stack chart (third source in argocd/apps/20-monitoring.yaml):
+#   - Grafana dashboards: ConfigMaps labelled grafana_dashboard=1 are picked up by
+#     Grafana's sidecar automatically (no Grafana restart, no clicking in the UI).
+#   - PrometheusRule: recording rules + SLO alerts.
+apiVersion: kustomize.config.k8s.io/v1beta1
+kind: Kustomization
+namespace: monitoring
+resources:
+  - prometheusrule.yaml
+configMapGenerator:
+  - name: dashboard-inference-benchmark
+    files: [dashboards/inference-benchmark.json]
+generatorOptions:
+  disableNameSuffixHash: true
+  labels:
+    grafana_dashboard: "1"

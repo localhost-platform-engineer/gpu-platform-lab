@@ -19,6 +19,7 @@ check: ## Render every kustomize dir locally (catches YAML mistakes before you p
 	$(K) kustomize platform/gateway > /dev/null && echo "gateway ok"
 	$(K) kustomize apps/model-server/native > /dev/null && echo "model-server-native ok"
 	$(K) kustomize loadtest/infra > /dev/null && echo "loadtest ok"
+	$(K) kustomize platform/monitoring/extras > /dev/null && echo "monitoring extras ok"
 
 argocd-diff: ## Show what the Argo CD upgrade would change (needs: helm plugin install https://github.com/databus23/helm-diff)
 	helm repo update argo

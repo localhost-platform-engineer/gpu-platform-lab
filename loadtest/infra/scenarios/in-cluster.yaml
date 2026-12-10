@@ -3,6 +3,7 @@
 #
 # Same workload as native.yaml, so results are comparable:
 #   fixed 256 input tokens, fixed 128 output tokens (ignore_eos), fixed seed.
+# Stages must keep doubling (1, 2, 4, ...): the PodMonitor derives `concurrency` from stage index.
 # The in-cluster server has only 2 slots (lean mode), so stages above 2 measure queueing.
 
 api:
