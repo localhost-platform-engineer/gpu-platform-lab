@@ -1,0 +1,34 @@
+# model-gpu.localtest.me -> llama-server on the Mac GPU (single process, so no failover:
+# retries only cover a dropped connection, not a stopped server).
+apiVersion: gateway.networking.k8s.io/v1
+kind: HTTPRoute
+metadata:
+  name: model-server-native
+  namespace: inference
+spec:
+  parentRefs:
+    - { name: lab, namespace: envoy-gateway-system }
+  hostnames: [model-gpu.localtest.me]
+  rules:
+    - backendRefs:
+        - { name: model-server-native, port: 8090 }
+---
+apiVersion: gateway.envoyproxy.io/v1alpha1
+kind: BackendTrafficPolicy
+metadata:
+  name: model-server-native
+  namespace: inference
+spec:
+  targetRefs:
+    - { group: gateway.networking.k8s.io, kind: HTTPRoute, name: model-server-native }
+  timeout:
+    tcp:
+      connectTimeout: 1s
+    http:
+      requestTimeout: 300s    # long generations; Envoy's default is 15s
+  retry:
+    numRetries: 2
+    retryOn:
+      triggers: [connect-failure, reset]
+    perRetry:
+      backOff: { baseInterval: 100ms, maxInterval: 1s }

@@ -1,0 +1,15 @@
+apiVersion: monitoring.coreos.com/v1
+kind: ServiceMonitor
+metadata:
+  name: model-server-native
+  labels: { app.kubernetes.io/name: model-server-native }
+spec:
+  selector:
+    matchLabels: { app.kubernetes.io/name: model-server-native }
+  endpoints:
+    - port: http
+      path: /metrics
+      interval: 10s
+      relabelings:
+        - targetLabel: backend
+          replacement: native

@@ -1,0 +1,9 @@
+# The native (Mac GPU) backend. Not an overlay of ../base: there's no pod to run,
+# only a Service, its hand-written endpoint, and the scrape config.
+apiVersion: kustomize.config.k8s.io/v1beta1
+kind: Kustomization
+namespace: inference
+resources:
+  - service.yaml
+  - endpoints.yaml
+  - servicemonitor.yaml

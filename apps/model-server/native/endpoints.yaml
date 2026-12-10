@@ -1,0 +1,19 @@
+# Where the native backend lives: the Mac, as seen from inside Docker Desktop.
+# 192.168.65.254 = host.docker.internal on Docker Desktop (checked 2026-12-10 with
+# `docker exec kind-worker getent hosts host.docker.internal`). Docker Desktop forwards it
+# to the Mac's localhost, so llama-server can listen on 127.0.0.1 only: never on the LAN.
+#
+# Why a classic Endpoints object (deprecated API, kubectl prints a warning) and not an
+# EndpointSlice? Prometheus here discovers targets via Endpoints. Kubernetes automatically
+# mirrors a selector-less Service's Endpoints into an EndpointSlice, which the gateway and
+# kube-proxy use, so this one object feeds both.
+apiVersion: v1
+kind: Endpoints
+metadata:
+  name: model-server-native        # must equal the Service name
+  labels: { app.kubernetes.io/name: model-server-native }
+subsets:
+  - addresses:
+      - ip: 192.168.65.254
+    ports:
+      - { name: http, port: 8090, protocol: TCP }

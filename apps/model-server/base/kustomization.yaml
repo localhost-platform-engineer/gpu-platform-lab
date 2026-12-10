@@ -5,3 +5,4 @@ resources:
   - service.yaml
   - service-headless.yaml
   - pdb.yaml
+  - servicemonitor.yaml

@@ -1,0 +1,14 @@
+# Native backend: llama-server running on the Mac's GPU (Metal), OUTSIDE the cluster.
+# Pods in kind can't use the Mac GPU, so the real performance numbers come from here.
+#
+# A Service with NO selector: Kubernetes won't look for pods. Instead we list the
+# address ourselves (endpoints.yaml). Everything else (gateway, Prometheus, load tests)
+# talks to this Service exactly like the in-cluster one.
+apiVersion: v1
+kind: Service
+metadata:
+  name: model-server-native
+  labels: { app.kubernetes.io/name: model-server-native }
+spec:
+  ports:
+    - { name: http, port: 8090, targetPort: 8090, protocol: TCP }

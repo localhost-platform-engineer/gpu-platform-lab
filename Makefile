@@ -8,7 +8,7 @@ K                    := kubectl --context $(KUBE_CONTEXT)
 
 NODE                 ?= kind-worker2
 
-.PHONY: help check refresh ship argocd-diff argocd-upgrade argocd-password argocd-ui bootstrap status grafana prometheus model-test where ha-probe node-down node-up lb-up lb-down lb-reload lb-logs gateway-url gw-probe
+.PHONY: help check refresh ship argocd-diff argocd-upgrade argocd-password argocd-ui bootstrap status grafana prometheus model-test where ha-probe node-down node-up lb-up lb-down lb-reload lb-logs gateway-url gw-probe native-model native-up native-test metrics-check
 
 help: ## List targets
 	@grep -E '^[a-z-]+:.*##' $(MAKEFILE_LIST) | awk -F':.*## ' '{printf "  %-16s %s\n", $$1, $$2}'
@@ -17,6 +17,7 @@ check: ## Render every kustomize dir locally (catches YAML mistakes before you p
 	$(K) kustomize platform/namespaces > /dev/null && echo "namespaces ok"
 	$(K) kustomize apps/model-server/overlays/in-cluster > /dev/null && echo "model-server ok"
 	$(K) kustomize platform/gateway > /dev/null && echo "gateway ok"
+	$(K) kustomize apps/model-server/native > /dev/null && echo "model-server-native ok"
 
 argocd-diff: ## Show what the Argo CD upgrade would change (needs: helm plugin install https://github.com/databus23/helm-diff)
 	helm repo update argo
@@ -119,3 +120,34 @@ gw-probe: ## From your Mac, through edge LB + gateway, hit the model every 0.5s 
 	@while true; do printf "%s " "$$(date +%T)"; \
 	  curl -s -o /dev/null -m 5 -w '%{http_code} %{time_total}s\n' http://model.localtest.me/health || echo DOWN; \
 	  sleep 0.5; done
+
+# ---- Native backend: llama-server on the Mac GPU (Metal) ------------------------------
+# Listens on 127.0.0.1 ONLY. Pods reach it via host.docker.internal (Docker Desktop
+# forwards that to the Mac's localhost), so it's never exposed to your network.
+
+MODEL_DIR    ?= $(HOME)/models
+MODEL_QUANT  ?= q4_k_m
+MODEL_FILE   := qwen2.5-1.5b-instruct-$(MODEL_QUANT).gguf
+MODEL_URL    := https://huggingface.co/Qwen/Qwen2.5-1.5B-Instruct-GGUF/resolve/main/$(MODEL_FILE)
+NATIVE_PORT  ?= 8090
+NATIVE_SLOTS ?= 4
+
+native-model: ## Download the GGUF model for the native backend (MODEL_QUANT=q4_k_m|q6_k|q8_0)
+	@mkdir -p $(MODEL_DIR)
+	@if [ -f "$(MODEL_DIR)/$(MODEL_FILE)" ]; then echo "already have $(MODEL_DIR)/$(MODEL_FILE)"; \
+	else curl -L --fail -o "$(MODEL_DIR)/$(MODEL_FILE).tmp" "$(MODEL_URL)" && mv "$(MODEL_DIR)/$(MODEL_FILE).tmp" "$(MODEL_DIR)/$(MODEL_FILE)"; fi
+
+native-up: ## Run llama-server on the Mac GPU in the foreground (Ctrl-C to stop)
+	llama-server --model "$(MODEL_DIR)/$(MODEL_FILE)" --host 127.0.0.1 --port $(NATIVE_PORT) \
+	  --n-gpu-layers 99 --parallel $(NATIVE_SLOTS) --ctx-size $$(( 2048 * $(NATIVE_SLOTS) )) --metrics
+
+native-test: ## Chat request to the native backend THROUGH the edge LB + gateway
+	@curl -s -m 60 http://model-gpu.localtest.me/v1/chat/completions -H 'Content-Type: application/json' \
+	  -d '{"messages":[{"role":"user","content":"Say hi in five words"}],"max_tokens":20}' \
+	  | python3 -c 'import sys,json; d=json.load(sys.stdin); print(d["choices"][0]["message"]["content"]); print(d.get("timings",""))'
+
+metrics-check: ## Ask Prometheus which model-server targets it scrapes and whether they're up
+	@$(K) -n monitoring port-forward svc/$(KPS_RELEASE)-kube-prometheus-stack-prometheus 9090:9090 >/dev/null 2>&1 & PF=$$!; sleep 3; \
+	curl -s 'localhost:9090/api/v1/query?query=up%7Bjob%3D~%22model-server.*%22%7D' | \
+	python3 -c 'import sys,json; [print(r["metric"].get("backend"), r["metric"].get("instance"), "UP" if r["value"][1]=="1" else "DOWN") for r in json.load(sys.stdin)["data"]["result"]]'; \
+	kill $$PF

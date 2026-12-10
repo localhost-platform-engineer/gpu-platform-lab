@@ -1,0 +1,18 @@
+# Step 5: tell Prometheus to scrape llama.cpp's /metrics on every model-server replica.
+# Matches the main Service only (the headless one has a different name label on purpose).
+apiVersion: monitoring.coreos.com/v1
+kind: ServiceMonitor
+metadata:
+  name: model-server
+  labels: { app.kubernetes.io/name: model-server }
+spec:
+  selector:
+    matchLabels: { app.kubernetes.io/name: model-server }
+  endpoints:
+    - port: http          # the Service port NAME
+      path: /metrics
+      interval: 10s
+      relabelings:
+        # Every series gets backend="in-cluster", so dashboards can compare backends.
+        - targetLabel: backend
+          replacement: in-cluster

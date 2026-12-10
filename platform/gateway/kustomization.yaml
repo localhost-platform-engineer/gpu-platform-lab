@@ -8,3 +8,4 @@ resources:
   - gateway.yaml
   - route-model-server.yaml
   - route-grafana.yaml
+  - route-model-server-native.yaml
